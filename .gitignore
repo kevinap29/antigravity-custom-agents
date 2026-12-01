@@ -19,3 +19,6 @@ mcp_config.json
 
 # Local SDLC agent plans & runtime state
 .gemini/
+
+# Graphify generated code-graph output
+graphify-out/
