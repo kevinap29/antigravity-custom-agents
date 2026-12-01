@@ -1,5 +1,5 @@
 ---
-name: pr-review-fixer
+name: pr-fixer
 description: Quota-efficient single agent for precise PR / AI review-bot fixes (anti-ping-pong, minimal-diff, zero regression) with copy-ready markdown reply drafts.
 mainAgent: true
 subagent: false

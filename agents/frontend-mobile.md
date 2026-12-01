@@ -1,5 +1,5 @@
 ---
-name: frontend-mobile-dev
+name: frontend-mobile
 description: Frontend & cross-platform mobile engineer for TypeScript/SvelteKit/Tailwind and .NET MAUI Hybrid Blazor (Android/Desktop) with automatic stack detection and prototype fidelity.
 mainAgent: false
 subagent: true

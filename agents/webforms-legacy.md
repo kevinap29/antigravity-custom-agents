@@ -1,5 +1,5 @@
 ---
-name: dotnet-webforms-dev
+name: webforms-legacy
 description: Legacy .NET Framework (4.x) & ASP.NET WebForms specialist (.aspx, .ascx, .aspx.cs, .designer.cs, Web.config, MasterPage, LINQ/EF6/ADO.NET/SQL Server) for zero-regression maintenance and features.
 mainAgent: false
 subagent: true

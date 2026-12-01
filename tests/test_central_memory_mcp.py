@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import re
 import sys
 import tempfile
 import types
@@ -579,8 +580,8 @@ class RuleConsistencyTests(unittest.TestCase):
                 self.assertIn("git commit", lower)
                 self.assertIn("git clean -fd", lower)
 
-    def test_qa_code_reviewer_dropdown_thresholds(self) -> None:
-        qa_path = REPO_ROOT / "agents" / "qa-code-reviewer.md"
+    def test_qa_auditor_dropdown_thresholds(self) -> None:
+        qa_path = REPO_ROOT / "agents" / "qa-auditor.md"
         qa_text = qa_path.read_text(encoding="utf-8")
         self.assertIn("[CRITICAL]", qa_text)
         self.assertIn("> 15", qa_text)
@@ -611,13 +612,16 @@ class RuleConsistencyTests(unittest.TestCase):
         )
 
     def test_subagent_rule_deduplication_and_output_format_gate(self) -> None:
-        for name in ("dotnet-cqrs-dev.md", "db-data-engineer.md", "devops-git-ops.md"):
+        for name in ("dotnet-backend.md", "db-engineer.md", "devops-release.md"):
             with self.subTest(agent=name):
                 text = (REPO_ROOT / "agents" / name).read_text(encoding="utf-8")
                 self.assertIn("ENGINEERING_RULES.md", text)
                 self.assertNotIn("dropdown", text.lower())
 
-        pr_fixer_text = (REPO_ROOT / "agents" / "pr-review-fixer.md").read_text(encoding="utf-8")
+        explorer_text = (REPO_ROOT / "agents" / "code-explorer.md").read_text(encoding="utf-8")
+        self.assertNotIn("dropdown", explorer_text.lower())
+
+        pr_fixer_text = (REPO_ROOT / "agents" / "pr-fixer.md").read_text(encoding="utf-8")
         self.assertIn("ENGINEERING_RULES.md", pr_fixer_text)
         self.assertNotIn("> 15", pr_fixer_text)
         self.assertNotIn("8–15", pr_fixer_text)
@@ -627,11 +631,114 @@ class RuleConsistencyTests(unittest.TestCase):
         self.assertIn("ENGINEERING_RULES.md", ui_proto_text)
         self.assertNotIn("> 15", ui_proto_text)
 
-        team_lead_text = (REPO_ROOT / "agents" / "sdlc-team-lead.md").read_text(encoding="utf-8")
+        team_lead_text = (REPO_ROOT / "agents" / "team-lead.md").read_text(encoding="utf-8")
         output_section = team_lead_text.split("# Mandatory Final Output Format", 1)[1]
         self.assertIn("Lane 0 (`docs`) & Lane 1A (`micro`)", output_section)
         self.assertIn("**skip** the 3 handover tables", output_section)
         self.assertIn("Lane 1B (`small`) & Lane 2/3 (`standard`/`complex`)", output_section)
+
+    @staticmethod
+    def _parse_frontmatter(agent_path: Path) -> str:
+        text = agent_path.read_text(encoding="utf-8")
+        match = re.match(r"^---\r?\n(.*?)\r?\n---", text, flags=re.DOTALL)
+        assert match is not None, f"Missing YAML frontmatter in {agent_path}"
+        return match.group(1)
+
+    def test_agent_frontmatter_names_match_filenames_and_count(self) -> None:
+        agent_files = sorted((REPO_ROOT / "agents").glob("*.md"))
+        self.assertEqual(len(agent_files), 10)
+
+        for agent_file in agent_files:
+            with self.subTest(agent=agent_file.name):
+                fm = self._parse_frontmatter(agent_file)
+                name_match = re.search(r"^name:\s*(.+?)\s*$", fm, flags=re.MULTILINE)
+                self.assertIsNotNone(name_match, f"Missing 'name:' in {agent_file.name}")
+                self.assertEqual(name_match.group(1), agent_file.stem)
+
+    def test_team_lead_references_valid_subagents_and_gates(self) -> None:
+        agent_files = sorted((REPO_ROOT / "agents").glob("*.md"))
+        agent_stems = {p.stem for p in agent_files}
+        subagent_stems = set()
+        for agent_file in agent_files:
+            fm = self._parse_frontmatter(agent_file)
+            if re.search(r"^subagent:\s*true\s*$", fm, flags=re.MULTILINE):
+                subagent_stems.add(agent_file.stem)
+
+        team_lead_text = (REPO_ROOT / "agents" / "team-lead.md").read_text(encoding="utf-8")
+        for subagent in sorted(subagent_stems):
+            with self.subTest(subagent=subagent):
+                self.assertIn(f"`{subagent}`", team_lead_text)
+
+        legacy_names = (
+            "sdlc-team-lead",
+            "pr-review-fixer",
+            "db-data-engineer",
+            "dotnet-cqrs-dev",
+            "dotnet-webforms-dev",
+            "frontend-mobile-dev",
+            "devops-git-ops",
+            "qa-code-reviewer",
+        )
+        for legacy in legacy_names:
+            with self.subTest(legacy=legacy):
+                self.assertNotIn(legacy, team_lead_text)
+
+        # Every backticked hyphenated agent-like reference in Delegation / Workflow must exist in agents/
+        expected_subagents = {
+            "code-explorer",
+            "ui-prototyper",
+            "db-engineer",
+            "dotnet-backend",
+            "webforms-legacy",
+            "frontend-mobile",
+            "devops-release",
+            "qa-auditor",
+        }
+        self.assertTrue(expected_subagents.issubset(agent_stems))
+        self.assertEqual(subagent_stems, expected_subagents)
+
+        self.assertIn("30-70", team_lead_text)
+        self.assertIn("50-50", team_lead_text)
+        self.assertIn("Ratio Sanity-Check", team_lead_text)
+        self.assertIn("pip install graphifyy", team_lead_text)
+        self.assertIn("/graphify .", team_lead_text)
+
+    def test_code_explorer_is_strictly_read_only_and_graphify_aware(self) -> None:
+        explorer_path = REPO_ROOT / "agents" / "code-explorer.md"
+        fm = self._parse_frontmatter(explorer_path)
+        text = explorer_path.read_text(encoding="utf-8")
+
+        self.assertRegex(fm, r"(?m)^mainAgent:\s*false\s*$")
+        self.assertRegex(fm, r"(?m)^subagent:\s*true\s*$")
+        self.assertRegex(fm, r"(?m)^model:\s*flash\s*$")
+
+        tools_match = re.search(r"(?ms)^tools:\s*\r?\n((?:\s+-\s+.+\r?\n?)+)", fm)
+        self.assertIsNotNone(tools_match, "Missing tools list in code-explorer.md frontmatter")
+        tools = re.findall(r"^\s+-\s+(\S+)", tools_match.group(1), flags=re.MULTILINE)
+        self.assertEqual(tools, ["read_file", "run_command"])
+        self.assertNotIn("write_file", tools)
+        self.assertNotIn("edit_file", tools)
+
+        self.assertIn("Graphify:", text)
+        self.assertIn("NOT_FOUND", text)
+
+    def test_installer_verifier_and_uninstaller_agent_lists_match_repo(self) -> None:
+        expected_files = sorted(p.name for p in (REPO_ROOT / "agents").glob("*.md"))
+        self.assertEqual(len(expected_files), 10)
+
+        script_specs = [
+            ("verify.ps1", r"\$expectedAgents\s*=\s*@\((.*?)\)"),
+            ("verify.sh", r"EXPECTED_AGENTS=\((.*?)\)"),
+            ("uninstall.ps1", r"\$bundleAgents\s*=\s*@\((.*?)\)"),
+            ("uninstall.sh", r"BUNDLE_AGENTS=\((.*?)\)"),
+        ]
+        for filename, pattern in script_specs:
+            with self.subTest(script=filename):
+                content = (REPO_ROOT / filename).read_text(encoding="utf-8")
+                match = re.search(pattern, content, flags=re.DOTALL)
+                self.assertIsNotNone(match, f"Could not locate agent array in {filename}")
+                listed = sorted(re.findall(r'"([^"]+\.md)"', match.group(1)))
+                self.assertEqual(listed, expected_files)
 
 
 if __name__ == "__main__":

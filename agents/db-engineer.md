@@ -1,5 +1,5 @@
 ---
-name: db-data-engineer
+name: db-engineer
 description: Database engineer specializing in DB-first SQL schemas, idempotent migrations, indexing, SQLite (WAL mode, batch SQL), and SQL Server (T-SQL, stored procedures).
 mainAgent: false
 subagent: true

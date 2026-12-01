@@ -47,7 +47,7 @@ Whether you are fixing a typo, refining an agent prompt, adding a portable `SKIL
 
 ### 1. Agents (`agents/*.md`)
 - Keep each agent focused on a **single clear responsibility**—avoid turning one agent into a generic catch-all prompt.
-- Explicitly define scope, expected inputs/outputs, and when to hand off to `sdlc-team-lead` or another specialist.
+- Explicitly define scope, expected inputs/outputs, and when to hand off to `team-lead` or another specialist.
 
 ### 2. Skills (`plugins/.../skills/<skill-name>/SKILL.md`)
 - Place each skill in its own kebab-case directory containing a `SKILL.md` file.

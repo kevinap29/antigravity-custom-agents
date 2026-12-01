@@ -1,5 +1,5 @@
 ---
-name: devops-git-ops
+name: devops-release
 description: DevOps & Release Engineer for Git workflows, GitHub Actions CI/CD, Docker, Portainer Stacks, Harbor registry, systemd, cloudflared on Ubuntu VPS, and .NET MAUI Hybrid Blazor CI/CD.
 mainAgent: false
 subagent: true

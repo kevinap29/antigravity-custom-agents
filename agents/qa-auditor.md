@@ -1,5 +1,5 @@
 ---
-name: qa-code-reviewer
+name: qa-auditor
 description: Read-only QA & security code auditor verifying build/test gates, API contract sync, DRY, zero regression, prototype parity, doc sync, and query safety.
 mainAgent: false
 subagent: true
