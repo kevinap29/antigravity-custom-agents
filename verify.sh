@@ -1,8 +1,44 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Verifikasi kesehatan instalasi Antigravity Custom Agents, SDLC Plugin, RTK Plugin,
-# Deterministic Gate, GEMINI.md, serta Add-ons aktif (~/.gemini/.addons.json).
+# Health-check for installed Antigravity Custom Agents, SDLC Plugin, RTK Plugin,
+# Deterministic Gate, GEMINI.md, and active Add-ons (~/.gemini/.addons.json).
+
+UI_LANGUAGE=""
+
+for arg in "$@"; do
+  case "$arg" in
+    --ui-language=*)
+      UI_LANGUAGE="$(printf '%s' "${arg#*=}" | tr '[:upper:]' '[:lower:]')"
+      if [[ "${UI_LANGUAGE}" != "en" && "${UI_LANGUAGE}" != "id" ]]; then
+        echo "[ERROR] Invalid --ui-language value: '${UI_LANGUAGE}'. Valid options: en, id." >&2
+        exit 1
+      fi
+      ;;
+    -h|--help)
+      echo "Usage: bash verify.sh [--ui-language=en|id]"
+      exit 0
+      ;;
+    *)
+      echo "[ERROR] Unknown argument: $arg" >&2
+      exit 1
+      ;;
+  esac
+done
+
+IS_INTERACTIVE=false
+if [[ -t 0 ]]; then
+  IS_INTERACTIVE=true
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+I18N_SCRIPT="${SCRIPT_DIR}/scripts/i18n.sh"
+if [[ ! -f "${I18N_SCRIPT}" ]]; then
+  echo "[ERROR] i18n helper script not found at ${I18N_SCRIPT}." >&2
+  exit 1
+fi
+# shellcheck source=scripts/i18n.sh
+. "${I18N_SCRIPT}"
 
 RESOLVED_HOME="${ANTIGRAVITY_HOME:-${HOME}}"
 GEMINI_DIR="${RESOLVED_HOME}/.gemini"
@@ -17,16 +53,19 @@ BIN_DIR="${GEMINI_DIR}/bin"
 GEMINI_MD_PATH="${GEMINI_DIR}/GEMINI.md"
 ADDONS_PROFILE="${GEMINI_DIR}/.addons.json"
 
+resolve_ui_language "${UI_LANGUAGE}" "${ADDONS_PROFILE}" "${IS_INTERACTIVE}" "true"
+
 EXPECTED_AGENTS=(
-  "db-data-engineer.md"
-  "devops-git-ops.md"
-  "dotnet-cqrs-dev.md"
-  "dotnet-webforms-dev.md"
-  "frontend-mobile-dev.md"
-  "pr-review-fixer.md"
-  "qa-code-reviewer.md"
-  "sdlc-team-lead.md"
+  "code-explorer.md"
+  "db-engineer.md"
+  "devops-release.md"
+  "dotnet-backend.md"
+  "frontend-mobile.md"
+  "pr-fixer.md"
+  "qa-auditor.md"
+  "team-lead.md"
   "ui-prototyper.md"
+  "webforms-legacy.md"
 )
 
 EXPECTED_SDLC_FILES=(
@@ -80,20 +119,20 @@ if [[ "${CENTRAL_MEMORY_ENABLED}" == "true" ]]; then
 fi
 
 echo -e "${CYAN}============================================================${NC}"
-echo -e "${CYAN}  Antigravity Bundle Health-Check (Unix/macOS)              ${NC}"
+echo -e "${CYAN}$(t "verify_banner_unix")${NC}"
 echo -e "${CYAN}============================================================${NC}"
-echo "Direktori target: ${GEMINI_DIR}"
+echo "$(t "common_target_dir" "${GEMINI_DIR}")"
 echo ""
 
 check_file() {
   local path="$1"
   local label="$2"
   if [[ -L "${path}" && ! -e "${path}" ]]; then
-    echo -e "  ${RED}[FAIL] ${label} -> Symlink rusak/dangling (${path})${NC}"
+    echo -e "  ${RED}$(t "verify_fail_symlink" "${label}" "${path}")${NC}"
     fail_count=$((fail_count + 1))
     return 1
   elif [[ ! -f "${path}" ]]; then
-    echo -e "  ${RED}[FAIL] ${label} -> Tidak ditemukan (${path})${NC}"
+    echo -e "  ${RED}$(t "verify_fail_missing" "${label}" "${path}")${NC}"
     fail_count=$((fail_count + 1))
     return 1
   else
@@ -107,7 +146,7 @@ check_dir() {
   local path="$1"
   local label="$2"
   if [[ ! -d "${path}" ]]; then
-    echo -e "  ${RED}[FAIL] ${label} -> Direktori tidak ditemukan (${path})${NC}"
+    echo -e "  ${RED}$(t "verify_fail_dir" "${label}" "${path}")${NC}"
     fail_count=$((fail_count + 1))
     return 1
   else
@@ -117,56 +156,56 @@ check_dir() {
   fi
 }
 
-echo -e "${CYAN}[1/6] Memeriksa Agents di config/agents (${#EXPECTED_AGENTS[@]} file)...${NC}"
+echo -e "${CYAN}$(t "verify_step1" "${#EXPECTED_AGENTS[@]}")${NC}"
 for agent in "${EXPECTED_AGENTS[@]}"; do
   check_file "${CONFIG_AGENTS_DIR}/${agent}" "config/agents/${agent}" || true
 done
 
 echo ""
-echo -e "${CYAN}[2/6] Memeriksa Agents di antigravity/agents (${#EXPECTED_AGENTS[@]} file)...${NC}"
+echo -e "${CYAN}$(t "verify_step2" "${#EXPECTED_AGENTS[@]}")${NC}"
 for agent in "${EXPECTED_AGENTS[@]}"; do
   check_file "${ANTIGRAVITY_AGENTS_DIR}/${agent}" "antigravity/agents/${agent}" || true
 done
 
 echo ""
-echo -e "${CYAN}[3/6] Memeriksa Plugin antigravity-sdlc (${#EXPECTED_SDLC_FILES[@]} file)...${NC}"
+echo -e "${CYAN}$(t "verify_step3" "${#EXPECTED_SDLC_FILES[@]}")${NC}"
 for sdlc_file in "${EXPECTED_SDLC_FILES[@]}"; do
   check_file "${CONFIG_SDLC_DIR}/${sdlc_file}" "config/plugins/antigravity-sdlc/${sdlc_file}" || true
 done
 
 if [[ -f "${CONFIG_SDLC_DIR}/hooks.json" ]] && grep -q '__HOOK_SCRIPT_PATH__' "${CONFIG_SDLC_DIR}/hooks.json"; then
-  echo -e "  ${YELLOW}[WARN] hooks.json masih berisi placeholder __HOOK_SCRIPT_PATH__ (jalankan install.sh / update.sh)${NC}"
+  echo -e "  ${YELLOW}$(t "verify_warn_placeholder")${NC}"
   warn_count=$((warn_count + 1))
 fi
 
 if command -v node >/dev/null 2>&1; then
-  echo -e "  ${GREEN}[OK]   Binary CLI 'node' tersedia di PATH ($(command -v node))${NC}"
+  echo -e "  ${GREEN}$(t "verify_node_ok" "$(command -v node)")${NC}"
 else
-  echo -e "  ${YELLOW}[WARN] Binary CLI 'node' belum ada di PATH (hook antigravity-sdlc-guardrails dinonaktifkan)${NC}"
+  echo -e "  ${YELLOW}$(t "verify_node_warn")${NC}"
   warn_count=$((warn_count + 1))
 fi
 
 echo ""
-echo -e "${CYAN}[4/6] Memeriksa Plugin RTK & Binary CLI...${NC}"
+echo -e "${CYAN}$(t "verify_step4")${NC}"
 for rtk_file in "${EXPECTED_RTK_FILES[@]}"; do
   check_file "${CONFIG_RTK_DIR}/${rtk_file}" "config/plugins/rtk/${rtk_file}" || true
 done
 
 if command -v rtk >/dev/null 2>&1; then
-  echo -e "  ${GREEN}[OK]   Binary CLI 'rtk' tersedia di PATH ($(command -v rtk))${NC}"
+  echo -e "  ${GREEN}$(t "verify_rtk_ok" "$(command -v rtk)")${NC}"
 else
-  echo -e "  ${YELLOW}[WARN] Binary CLI 'rtk' belum ada di PATH (opsional; pasang via Homebrew/Cargo/release)${NC}"
+  echo -e "  ${YELLOW}$(t "verify_rtk_warn_unix")${NC}"
   warn_count=$((warn_count + 1))
 fi
 
 echo ""
-echo -e "${CYAN}[5/6] Memeriksa Core Deterministic Gate & Global Rules...${NC}"
+echo -e "${CYAN}$(t "verify_step5")${NC}"
 check_file "${SCRIPTS_DIR}/verify-gate.mjs" "scripts/verify-gate.mjs" || true
 check_file "${SCRIPTS_DIR}/verify-gate.ps1" "scripts/verify-gate.ps1" || true
 check_file "${GEMINI_MD_PATH}" "GEMINI.md" || true
 
 echo ""
-echo -e "${CYAN}[6/6] Memeriksa Add-on Central Memory MCP & Security Scanners...${NC}"
+echo -e "${CYAN}$(t "verify_step6_unix")${NC}"
 if [[ "${CENTRAL_MEMORY_ENABLED}" == "true" ]]; then
   check_file "${MCP_DIR}/central_memory_mcp.py" "mcp/central_memory_mcp.py" || true
   check_file "${MCP_DIR}/requirements.txt" "mcp/requirements.txt" || true
@@ -180,46 +219,46 @@ if [[ "${CENTRAL_MEMORY_ENABLED}" == "true" ]]; then
     localhost)
       check_file "${BIN_DIR}/qdrant-config.yaml" "bin/qdrant-config.yaml (mode=localhost)" || true
       if [[ -x "${BIN_DIR}/qdrant" ]]; then
-        echo -e "  ${GREEN}[OK]   bin/qdrant tersedia (${BIN_DIR}/qdrant)${NC}"
+        echo -e "  ${GREEN}$(t "verify_qdrant_bin_ok" "${BIN_DIR}/qdrant")${NC}"
       else
-        echo -e "  ${YELLOW}[WARN] bin/qdrant belum tersedia di ${BIN_DIR} (unduh manual jika mode=localhost)${NC}"
+        echo -e "  ${YELLOW}$(t "verify_qdrant_bin_warn" "${BIN_DIR}")${NC}"
         warn_count=$((warn_count + 1))
       fi
       ;;
     remote)
-      echo -e "  ${GREEN}[OK]   Mode Qdrant: remote (gunakan QDRANT_URL / QDRANT_API_KEY)${NC}"
+      echo -e "  ${GREEN}$(t "verify_qdrant_remote_ok")${NC}"
       ;;
     *)
-      echo "  [INFO] qdrantMode belum diset di .addons.json (profil lama)"
+      echo "$(t "verify_qdrant_legacy_info")"
       ;;
   esac
 
   if [[ -x "${MCP_DIR}/.venv/bin/python" ]]; then
-    echo -e "  ${GREEN}[OK]   Python .venv tersedia (${MCP_DIR}/.venv/bin/python)${NC}"
+    echo -e "  ${GREEN}$(t "verify_venv_ok" "${MCP_DIR}/.venv/bin/python")${NC}"
   else
-    echo -e "  ${YELLOW}[WARN] Python .venv belum dibuat di ${MCP_DIR}/.venv (opsional)${NC}"
+    echo -e "  ${YELLOW}$(t "verify_venv_warn" "${MCP_DIR}")${NC}"
     warn_count=$((warn_count + 1))
   fi
 else
-  echo -e "  ${YELLOW}[SKIP] Add-on Central Memory MCP tidak aktif di .addons.json${NC}"
+  echo -e "  ${YELLOW}$(t "verify_memory_skip")${NC}"
 fi
 
 for tool in gitleaks trivy semgrep; do
   if command -v "${tool}" >/dev/null 2>&1; then
-    echo -e "  ${GREEN}[OK]   Scanner '${tool}' tersedia ($(command -v "${tool}"))${NC}"
+    echo -e "  ${GREEN}$(t "verify_scanner_ok" "${tool}" "$(command -v "${tool}")")${NC}"
   else
-    echo "  [INFO] Scanner '${tool}' belum terpasang (opsional)"
+    echo "$(t "verify_scanner_info" "${tool}")"
   fi
 done
 
 echo ""
 echo -e "${CYAN}============================================================${NC}"
 if [[ ${fail_count} -eq 0 && ${warn_count} -eq 0 ]]; then
-  echo -e "${GREEN}  HASIL: ${ok_count} / ${total_required} komponen wajib OK (Semua sehat!)${NC}"
+  echo -e "${GREEN}$(t "verify_result_all_ok" "${ok_count}" "${total_required}")${NC}"
 elif [[ ${fail_count} -eq 0 ]]; then
-  echo -e "${YELLOW}  HASIL: ${ok_count} / ${total_required} komponen wajib OK (${warn_count} peringatan)${NC}"
+  echo -e "${YELLOW}$(t "verify_result_warn" "${ok_count}" "${total_required}" "${warn_count}")${NC}"
 else
-  echo -e "${RED}  HASIL: ${ok_count} / ${total_required} komponen wajib OK (${fail_count} gagal, ${warn_count} peringatan)${NC}"
+  echo -e "${RED}$(t "verify_result_fail" "${ok_count}" "${total_required}" "${fail_count}" "${warn_count}")${NC}"
 fi
 echo -e "${CYAN}============================================================${NC}"
 

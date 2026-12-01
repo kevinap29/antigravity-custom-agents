@@ -1,6 +1,6 @@
 # ============================================================
 # Antigravity / AI Context Ignore Rules (Token Saver)
-# Salin file ini ke root proyek Anda sebagai .antigravityignore
+# Copy this file to your project root as .antigravityignore
 # ============================================================
 
 # .NET Build & Package Outputs

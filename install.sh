@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Modular Installer Antigravity Custom Agents, SDLC Plugin, Deterministic Gate, dan Add-ons (Unix/macOS).
-# Mendukung Linux dan macOS secara idempoten.
+# Modular Installer for Antigravity Custom Agents, SDLC Plugin, Deterministic Gate, and Add-ons (Unix/macOS).
+# Supports Linux and macOS idempotently.
 
 GEMINI_MD_MODE="prompt"
 WITH_SECURITY_TOOLS=false
 WITH_MEMORY=false
 QDRANT_MODE=""
 RESPONSE_LANGUAGE=""
+UI_LANGUAGE=""
 NON_INTERACTIVE=false
 
 for arg in "$@"; do
@@ -28,15 +29,22 @@ for arg in "$@"; do
     --response-language=*)
       RESPONSE_LANGUAGE="${arg#*=}"
       ;;
+    --ui-language=*)
+      UI_LANGUAGE="$(printf '%s' "${arg#*=}" | tr '[:upper:]' '[:lower:]')"
+      if [[ "${UI_LANGUAGE}" != "en" && "${UI_LANGUAGE}" != "id" ]]; then
+        echo "[ERROR] Invalid --ui-language value: '${UI_LANGUAGE}'. Valid options: en, id." >&2
+        exit 1
+      fi
+      ;;
     --non-interactive)
       NON_INTERACTIVE=true
       ;;
     -h|--help)
-      echo "Penggunaan: bash install.sh [--gemini-mode=prompt|overwrite|merge|skip] [--with-security-tools] [--with-memory] [--qdrant-mode=local|localhost|remote] [--response-language=<lang>] [--non-interactive]"
+      echo "Usage: bash install.sh [--gemini-mode=prompt|overwrite|merge|skip] [--with-security-tools] [--with-memory] [--qdrant-mode=local|localhost|remote] [--response-language=<lang>] [--ui-language=en|id] [--non-interactive]"
       exit 0
       ;;
     *)
-      echo "Argumen tidak dikenal: $arg" >&2
+      echo "[ERROR] Unknown argument: $arg" >&2
       exit 1
       ;;
   esac
@@ -46,7 +54,7 @@ case "${GEMINI_MD_MODE}" in
   prompt|overwrite|merge|skip)
     ;;
   *)
-    echo "[ERROR] Nilai --gemini-mode tidak valid: '${GEMINI_MD_MODE}'. Pilihan yang valid: prompt, overwrite, merge, skip." >&2
+    echo "[ERROR] Invalid --gemini-mode value: '${GEMINI_MD_MODE}'. Valid options: prompt, overwrite, merge, skip." >&2
     exit 1
     ;;
 esac
@@ -56,7 +64,7 @@ if [[ -n "${QDRANT_MODE}" ]]; then
     local|localhost|remote)
       ;;
     *)
-      echo "[ERROR] Nilai --qdrant-mode tidak valid: '${QDRANT_MODE}'. Pilihan yang valid: local, localhost, remote." >&2
+      echo "[ERROR] Invalid --qdrant-mode value: '${QDRANT_MODE}'. Valid options: local, localhost, remote." >&2
       exit 1
       ;;
   esac
@@ -71,16 +79,20 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SOURCE_AGENTS="${SCRIPT_DIR}/agents"
 SOURCE_PLUGINS_SDLC="${SCRIPT_DIR}/plugins/antigravity-sdlc"
 SOURCE_PLUGINS_RTK="${SCRIPT_DIR}/plugins/rtk"
+SOURCE_I18N_SH="${SCRIPT_DIR}/scripts/i18n.sh"
 SOURCE_VERIFY_GATE_MJS="${SOURCE_PLUGINS_SDLC}/scripts/verify-gate.mjs"
 SOURCE_VERIFY_GATE_PS1="${SOURCE_PLUGINS_SDLC}/scripts/verify-gate.ps1"
 SOURCE_MCP="${SCRIPT_DIR}/mcp"
 SOURCE_MEMORY="${SCRIPT_DIR}/memory"
 SOURCE_GEMINI_MD="${SCRIPT_DIR}/templates/GEMINI.md"
 
-if [[ ! -d "${SOURCE_AGENTS}" || ! -d "${SOURCE_PLUGINS_SDLC}" || ! -d "${SOURCE_PLUGINS_RTK}" || ! -f "${SOURCE_VERIFY_GATE_MJS}" || ! -f "${SOURCE_VERIFY_GATE_PS1}" || ! -f "${SOURCE_GEMINI_MD}" ]]; then
-  echo "[ERROR] Struktur folder Core bundle tidak lengkap di ${SCRIPT_DIR}." >&2
+if [[ ! -d "${SOURCE_AGENTS}" || ! -d "${SOURCE_PLUGINS_SDLC}" || ! -d "${SOURCE_PLUGINS_RTK}" || ! -f "${SOURCE_I18N_SH}" || ! -f "${SOURCE_VERIFY_GATE_MJS}" || ! -f "${SOURCE_VERIFY_GATE_PS1}" || ! -f "${SOURCE_GEMINI_MD}" ]]; then
+  echo "[ERROR] Incomplete Core bundle folder structure at ${SCRIPT_DIR}." >&2
   exit 1
 fi
+
+# shellcheck source=scripts/i18n.sh
+. "${SOURCE_I18N_SH}"
 
 RESOLVED_HOME="${ANTIGRAVITY_HOME:-${HOME}}"
 GEMINI_DIR="${RESOLVED_HOME}/.gemini"
@@ -96,24 +108,26 @@ TARGET_BIN="${GEMINI_DIR}/bin"
 TARGET_GEMINI_MD="${GEMINI_DIR}/GEMINI.md"
 ADDONS_PROFILE="${GEMINI_DIR}/.addons.json"
 
+resolve_ui_language "${UI_LANGUAGE}" "${ADDONS_PROFILE}" "${IS_INTERACTIVE}" "false"
+
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 CYAN='\033[0;36m'
 NC='\033[0m'
 
 echo -e "${CYAN}============================================================${NC}"
-echo -e "${CYAN}  Antigravity Custom Agents & Skills Installer (Unix/macOS) ${NC}"
+echo -e "${CYAN}$(t "install_banner_title_unix")${NC}"
 echo -e "${CYAN}============================================================${NC}"
-echo "Target direktori: ${GEMINI_DIR}"
+echo "$(t "common_target_dir" "${GEMINI_DIR}")"
 echo ""
 
 # ------------------------------------------------------------
 # 0. OS & Environment Preflight Check
 # ------------------------------------------------------------
-echo -e "${CYAN}[PREFLIGHT] Memeriksa OS & tool lingkungan...${NC}"
+echo -e "${CYAN}$(t "install_preflight_start")${NC}"
 OS_NAME="$(uname -s)"
 ARCH_NAME="$(uname -m)"
-echo "  - OS/Arch  : ${OS_NAME} (${ARCH_NAME})"
+echo "$(t "install_preflight_os_unix" "${OS_NAME}" "${ARCH_NAME}")"
 
 PKG_MGR="none"
 if command -v brew >/dev/null 2>&1; then
@@ -121,7 +135,7 @@ if command -v brew >/dev/null 2>&1; then
 elif command -v apt-get >/dev/null 2>&1; then
   PKG_MGR="apt"
 fi
-echo "  - Pkg Mgr  : ${PKG_MGR}"
+echo "$(t "install_preflight_pkg_mgr" "${PKG_MGR}")"
 
 PYTHON_BIN=""
 if command -v python3 >/dev/null 2>&1; then
@@ -131,37 +145,37 @@ elif command -v python >/dev/null 2>&1 && python --version 2>&1 | grep -qE 'Pyth
 fi
 
 if [[ -n "${PYTHON_BIN}" ]]; then
-  echo -e "  ${GREEN}[OK]   python   : $(${PYTHON_BIN} --version 2>&1) (${PYTHON_BIN})${NC}"
+  echo -e "  ${GREEN}$(t "install_preflight_python_ok" "$(${PYTHON_BIN} --version 2>&1)" "${PYTHON_BIN}")${NC}"
 else
-  echo -e "  ${YELLOW}[MISS] python   : Python 3 tidak ditemukan (opsional untuk Add-on Central Memory)${NC}"
+  echo -e "  ${YELLOW}$(t "install_preflight_python_miss")${NC}"
 fi
 
 NODE_BIN=""
 if command -v node >/dev/null 2>&1; then
   NODE_BIN="$(command -v node)"
-  echo -e "  ${GREEN}[OK]   node     : ${NODE_BIN}${NC}"
+  echo -e "  ${GREEN}$(t "install_preflight_node_ok" "${NODE_BIN}")${NC}"
 else
-  echo -e "  ${YELLOW}[MISS] node     : Node.js tidak ditemukan (hook antigravity-sdlc-guardrails akan dinonaktifkan)${NC}"
+  echo -e "  ${YELLOW}$(t "install_preflight_node_miss")${NC}"
 fi
 
 if command -v ssh >/dev/null 2>&1; then
-  echo -e "  ${GREEN}[OK]   ssh      : $(command -v ssh)${NC}"
+  echo -e "  ${GREEN}$(t "install_preflight_ssh_ok" "$(command -v ssh)")${NC}"
 else
-  echo -e "  ${YELLOW}[MISS] ssh      : ssh client belum ditemukan${NC}"
+  echo -e "  ${YELLOW}$(t "install_preflight_ssh_miss")${NC}"
 fi
 
 for tool in gitleaks trivy semgrep; do
   if command -v "${tool}" >/dev/null 2>&1; then
-    echo -e "  ${GREEN}[OK]   ${tool} : $(command -v "${tool}")${NC}"
+    echo -e "  ${GREEN}$(t "install_preflight_tool_ok" "${tool}" "$(command -v "${tool}")")${NC}"
   else
-    echo -e "  ${YELLOW}[MISS] ${tool} : belum terpasang${NC}"
+    echo -e "  ${YELLOW}$(t "install_preflight_tool_miss" "${tool}")${NC}"
   fi
 done
 
 echo ""
 
 # ------------------------------------------------------------
-# CORE INSTALLATION (Selalu Terpasang)
+# CORE INSTALLATION (Always Installed)
 # ------------------------------------------------------------
 mkdir -p "${TARGET_CONFIG_AGENTS}" "${TARGET_ANTIGRAVITY_AGENTS}" "${TARGET_CONFIG_PLUGINS_SDLC}" "${TARGET_CONFIG_PLUGINS_RTK}" "${TARGET_SCRIPTS}"
 
@@ -172,7 +186,26 @@ fi
 
 # 1. Custom Agents
 agent_count=0
-echo -e "${YELLOW}[CORE 1/5] Menginstal Custom Agents...${NC}"
+echo -e "${YELLOW}$(t "install_core1_start_unix")${NC}"
+LEGACY_BUNDLE_AGENTS=(
+  "db-data-engineer.md"
+  "devops-git-ops.md"
+  "dotnet-cqrs-dev.md"
+  "dotnet-webforms-dev.md"
+  "frontend-mobile-dev.md"
+  "pr-review-fixer.md"
+  "qa-code-reviewer.md"
+  "sdlc-team-lead.md"
+)
+for legacy_agent in "${LEGACY_BUNDLE_AGENTS[@]}"; do
+  for agent_dir in "${TARGET_CONFIG_AGENTS}" "${TARGET_ANTIGRAVITY_AGENTS}"; do
+    legacy_agent_path="${agent_dir}/${legacy_agent}"
+    if [[ -e "${legacy_agent_path}" || -L "${legacy_agent_path}" ]]; then
+      rm -f "${legacy_agent_path}"
+      echo "$(t "install_core1_legacy_removed" "${legacy_agent_path}")"
+    fi
+  done
+done
 shopt -s nullglob
 for agent_file in "${SOURCE_AGENTS}"/*.md; do
   filename="$(basename "${agent_file}")"
@@ -186,14 +219,14 @@ for agent_file in "${SOURCE_AGENTS}"/*.md; do
 done
 shopt -u nullglob
 if [ "${SAME_AGENTS_DIR}" = true ]; then
-  echo -e "  ${GREEN}[OK] ${agent_count} agent terpasang ke ${TARGET_CONFIG_AGENTS} (antigravity/agents sudah terhubung via directory link).${NC}"
+  echo -e "  ${GREEN}$(t "install_core1_same_dir" "${agent_count}" "${TARGET_CONFIG_AGENTS}")${NC}"
 else
-  echo -e "  ${GREEN}[OK] ${agent_count} agent terpasang ke ${TARGET_CONFIG_AGENTS} & ${TARGET_ANTIGRAVITY_AGENTS}.${NC}"
+  echo -e "  ${GREEN}$(t "install_core1_unix_ok" "${agent_count}" "${TARGET_CONFIG_AGENTS}" "${TARGET_ANTIGRAVITY_AGENTS}")${NC}"
 fi
 
 # 2. Plugin antigravity-sdlc (Skills, Engineering Rules & Command Guardrails)
 echo ""
-echo -e "${YELLOW}[CORE 2/5] Menginstal Plugin antigravity-sdlc (Skills, Rules, Guardrails)...${NC}"
+echo -e "${YELLOW}$(t "install_core2_start")${NC}"
 rm -rf "${TARGET_CONFIG_PLUGINS_SDLC}"
 mkdir -p "${TARGET_CONFIG_PLUGINS_SDLC}"
 cp -R "${SOURCE_PLUGINS_SDLC}/." "${TARGET_CONFIG_PLUGINS_SDLC}/"
@@ -205,10 +238,10 @@ escaped_hook_script="${escaped_hook_script//\"/\\\"}"
 
 if [[ -n "${NODE_BIN}" ]]; then
   hook_enabled="true"
-  echo -e "  ${GREEN}[OK] Hook guardrail aktif (node: ${NODE_BIN}).${NC}"
+  echo -e "  ${GREEN}$(t "install_core2_hook_enabled" "${NODE_BIN}")${NC}"
 else
   hook_enabled="false"
-  echo -e "  ${YELLOW}[WARN] CLI 'node' tidak ditemukan di PATH; hook 'antigravity-sdlc-guardrails' dinonaktifkan (enabled: false) agar run_command tetap aman.${NC}"
+  echo -e "  ${YELLOW}$(t "install_core2_hook_disabled")${NC}"
 fi
 
 hooks_tmp="$(mktemp)"
@@ -227,49 +260,49 @@ for legacy_skill in "dotnet-webforms-patterns" "frontend-mobile-patterns" "porta
   legacy_skill_path="${TARGET_CONFIG_SKILLS}/${legacy_skill}"
   if [[ -e "${legacy_skill_path}" || -L "${legacy_skill_path}" ]]; then
     rm -rf "${legacy_skill_path}"
-    echo "  [~] Migrasi legacy skill dihapus: ${legacy_skill_path}"
+    echo "$(t "install_core2_legacy_skill_removed" "${legacy_skill_path}")"
   fi
 done
-echo -e "  ${GREEN}[OK] Plugin antigravity-sdlc terpasang ke ${TARGET_CONFIG_PLUGINS_SDLC}.${NC}"
+echo -e "  ${GREEN}$(t "install_core2_ok" "${TARGET_CONFIG_PLUGINS_SDLC}")${NC}"
 
 # 3. Plugin RTK
 echo ""
-echo -e "${YELLOW}[CORE 3/5] Menginstal Plugin RTK (Token Optimizer)...${NC}"
+echo -e "${YELLOW}$(t "install_core3_start")${NC}"
 rm -rf "${TARGET_CONFIG_PLUGINS_RTK}"
 mkdir -p "${TARGET_CONFIG_PLUGINS_RTK}"
 cp -R "${SOURCE_PLUGINS_RTK}/." "${TARGET_CONFIG_PLUGINS_RTK}/"
-echo -e "  ${GREEN}[OK] Konfigurasi plugin RTK disalin ke ${TARGET_CONFIG_PLUGINS_RTK}.${NC}"
+echo -e "  ${GREEN}$(t "install_core3_ok" "${TARGET_CONFIG_PLUGINS_RTK}")${NC}"
 
 if command -v rtk >/dev/null 2>&1; then
-  echo -e "  ${GREEN}[OK] CLI 'rtk' terdeteksi ($(command -v rtk)).${NC}"
+  echo -e "  ${GREEN}$(t "install_core3_rtk_found" "$(command -v rtk)")${NC}"
 else
-  echo -e "  ${YELLOW}[!] Binary CLI 'rtk' belum ditemukan di PATH.${NC}"
-  echo "      Pasang binary 'rtk' via: brew install rtk / cargo install --git https://github.com/rtk-ai/rtk"
+  echo -e "  ${YELLOW}$(t "install_core3_rtk_missing")${NC}"
+  echo "$(t "install_core3_rtk_hint_manual_unix")"
 fi
 
 # 4. Core Scripts: verify-gate.mjs & verify-gate.ps1
 echo ""
-echo -e "${YELLOW}[CORE 4/5] Menginstal Deterministic Gate Scripts (verify-gate.mjs & verify-gate.ps1)...${NC}"
+echo -e "${YELLOW}$(t "install_core4_start")${NC}"
 cp -f "${SOURCE_VERIFY_GATE_MJS}" "${TARGET_SCRIPTS}/verify-gate.mjs"
 cp -f "${SOURCE_VERIFY_GATE_PS1}" "${TARGET_SCRIPTS}/verify-gate.ps1"
 chmod +x "${TARGET_SCRIPTS}/verify-gate.mjs" "${TARGET_CONFIG_PLUGINS_SDLC}/scripts/verify-gate.mjs" 2>/dev/null || true
-echo -e "  ${GREEN}[OK] verify-gate.mjs & verify-gate.ps1 disalin ke ${TARGET_SCRIPTS}.${NC}"
+echo -e "  ${GREEN}$(t "install_core4_ok" "${TARGET_SCRIPTS}")${NC}"
 
 # 5. GEMINI.md
 echo ""
-echo -e "${YELLOW}[CORE 5/5] Mengatur Global Profile & Guardrails (GEMINI.md)...${NC}"
+echo -e "${YELLOW}$(t "install_core5_start")${NC}"
 
 resolved_response_language="English"
 if [[ -n "${RESPONSE_LANGUAGE}" ]]; then
   resolved_response_language="${RESPONSE_LANGUAGE}"
 elif [[ "${IS_INTERACTIVE}" == "true" ]]; then
-  echo "  Pilih bahasa respons AI di GEMINI.md:"
-  echo "    [1] English (Default) | [2] Bahasa Indonesia | [3] Custom"
-  read -r -p "  Masukkan pilihan (1/2/3) [Default: 1]: " lang_choice
+  echo "$(t "install_core5_lang_prompt")"
+  echo "$(t "install_core5_lang_options")"
+  read -r -p "$(t "install_core5_lang_ask")" lang_choice
   case "${lang_choice}" in
     2) resolved_response_language="Bahasa Indonesia" ;;
     3)
-      read -r -p "  Masukkan bahasa respons (contoh: Japanese): " custom_lang
+      read -r -p "$(t "install_core5_lang_custom")" custom_lang
       if [[ -n "${custom_lang}" ]]; then
         resolved_response_language="${custom_lang}"
       fi
@@ -283,23 +316,23 @@ incoming_gemini_content="${incoming_gemini_content//Always respond to the user i
 
 if [[ ! -f "${TARGET_GEMINI_MD}" ]]; then
   printf '%s\n' "${incoming_gemini_content}" > "${TARGET_GEMINI_MD}"
-  echo -e "  ${GREEN}[OK] GEMINI.md baru dibuat di ${TARGET_GEMINI_MD} (ResponseLanguage=${resolved_response_language}).${NC}"
+  echo -e "  ${GREEN}$(t "install_core5_created" "${TARGET_GEMINI_MD}" "${resolved_response_language}")${NC}"
 else
   mode="${GEMINI_MD_MODE}"
   if [[ "${mode}" == "prompt" ]]; then
     if [[ "${IS_INTERACTIVE}" == "true" ]]; then
-      echo "  [!] File ${TARGET_GEMINI_MD} sudah ada."
-      echo "      [1] Backup & Timpa (overwrite)"
-      echo "      [2] Backup & Gabungkan (merge/append)"
-      echo "      [3] Lewati (skip)"
-      read -r -p "      Pilih (1/2/3) [Default: 3]: " choice
+      echo "$(t "install_core5_exists" "${TARGET_GEMINI_MD}")"
+      echo "$(t "install_core5_exists_opt1")"
+      echo "$(t "install_core5_exists_opt2")"
+      echo "$(t "install_core5_exists_opt3")"
+      read -r -p "$(t "install_core5_exists_ask")" choice
       case "${choice}" in
         1) mode="overwrite" ;;
         2) mode="merge" ;;
         *) mode="skip" ;;
       esac
     else
-      echo "  [!] Non-interactive mode & GEMINI.md sudah ada; mempertahankan file eksisting (skip)."
+      echo "$(t "install_core5_noninteractive_skip")"
       mode="skip"
     fi
   fi
@@ -311,12 +344,12 @@ else
     overwrite)
       cp -f "${TARGET_GEMINI_MD}" "${backup_file}"
       printf '%s\n' "${incoming_gemini_content}" > "${TARGET_GEMINI_MD}"
-      echo "  [OK] Backup disimpan ke: ${backup_file}"
-      echo -e "  ${GREEN}[OK] GEMINI.md berhasil ditimpa (ResponseLanguage=${resolved_response_language}).${NC}"
+      echo "$(t "install_core5_backup" "${backup_file}")"
+      echo -e "  ${GREEN}$(t "install_core5_overwritten" "${resolved_response_language}")${NC}"
       ;;
     merge)
       if grep -q "Global Developer Profile & Rules" "${TARGET_GEMINI_MD}"; then
-        echo -e "  ${YELLOW}[!] Bagian 'Global Developer Profile & Rules' sudah ada. Melewati duplikasi.${NC}"
+        echo -e "  ${YELLOW}$(t "install_core5_merge_dup")${NC}"
       else
         cp -f "${TARGET_GEMINI_MD}" "${backup_file}"
         {
@@ -325,21 +358,21 @@ else
           echo ""
           printf '%s\n' "${incoming_gemini_content}"
         } >> "${TARGET_GEMINI_MD}"
-        echo "  [OK] Backup disimpan ke: ${backup_file}"
-        echo -e "  ${GREEN}[OK] Konten GEMINI.md berhasil digabungkan (ResponseLanguage=${resolved_response_language}).${NC}"
+        echo "$(t "install_core5_backup" "${backup_file}")"
+        echo -e "  ${GREEN}$(t "install_core5_merged" "${resolved_response_language}")${NC}"
       fi
       ;;
     *)
-      echo -e "  ${YELLOW}[SKIP] GEMINI.md eksisting dipertahankan.${NC}"
+      echo -e "  ${YELLOW}$(t "install_core5_kept")${NC}"
       ;;
   esac
 fi
 
 # ------------------------------------------------------------
-# ADD-ON A: Security Scanners (gitleaks, trivy, opsional semgrep)
+# ADD-ON A: Security Scanners (gitleaks, trivy, optional semgrep)
 # ------------------------------------------------------------
 echo ""
-echo -e "${YELLOW}[ADD-ON A] Security Scanners (gitleaks, trivy, opsional semgrep)...${NC}"
+echo -e "${YELLOW}$(t "install_addona_start_unix")${NC}"
 missing_tools=()
 for tool in gitleaks trivy semgrep; do
   if ! command -v "${tool}" >/dev/null 2>&1; then
@@ -348,11 +381,11 @@ for tool in gitleaks trivy semgrep; do
 done
 
 if [[ ${#missing_tools[@]} -eq 0 ]]; then
-  echo -e "  ${GREEN}[OK] gitleaks, trivy, dan semgrep sudah terpasang.${NC}"
+  echo -e "  ${GREEN}$(t "install_addona_all_ok_unix")${NC}"
 else
   want_sec="${WITH_SECURITY_TOOLS}"
   if [[ "${want_sec}" == "false" && "${IS_INTERACTIVE}" == "true" ]]; then
-    read -r -p "  Install security scanners yang belum ada (${missing_tools[*]})? (y/N): " sec_ans
+    read -r -p "$(t "install_addona_prompt_unix" "${missing_tools[*]}")" sec_ans
     if [[ "${sec_ans}" =~ ^([yY]|[yY][eE][sS])$ ]]; then
       want_sec=true
     fi
@@ -361,17 +394,17 @@ else
   if [[ "${want_sec}" == "true" ]]; then
     if [[ "${PKG_MGR}" == "brew" ]]; then
       for tool in "${missing_tools[@]}"; do
-        echo -e "  ${CYAN}[*] Menjalankan: brew install ${tool}${NC}"
-        brew install "${tool}" || echo -e "  ${YELLOW}[WARN] Gagal memasang ${tool} via brew.${NC}"
+        echo -e "  ${CYAN}$(t "install_addona_brew_run" "${tool}")${NC}"
+        brew install "${tool}" || echo -e "  ${YELLOW}$(t "install_addona_brew_fail" "${tool}")${NC}"
       done
     else
-      echo -e "  ${YELLOW}[INFO] Package manager '${PKG_MGR}': pasang manual sesuai OS Anda:${NC}"
+      echo -e "  ${YELLOW}$(t "install_addona_pkg_manual" "${PKG_MGR}")${NC}"
       echo "         - gitleaks : https://github.com/gitleaks/gitleaks/releases"
       echo "         - trivy    : https://aquasecurity.github.io/trivy/latest/getting-started/installation/"
-      echo "         - semgrep  : pipx install semgrep (opsional)"
+      echo "$(t "install_addona_semgrep_opt")"
     fi
   else
-    echo -e "  ${YELLOW}[SKIP] Instalasi security scanners dilewati.${NC}"
+    echo -e "  ${YELLOW}$(t "install_addona_skipped")${NC}"
   fi
 fi
 
@@ -379,10 +412,10 @@ fi
 # ADD-ON B: Central Memory MCP (Qdrant: Local / Localhost / Remote)
 # ------------------------------------------------------------
 echo ""
-echo -e "${YELLOW}[ADD-ON B] Central Memory MCP (Qdrant)...${NC}"
+echo -e "${YELLOW}$(t "install_addonb_start")${NC}"
 enable_memory="${WITH_MEMORY}"
 if [[ "${enable_memory}" == "false" && "${IS_INTERACTIVE}" == "true" ]]; then
-  read -r -p "  Pasang Add-on Central Memory MCP (Qdrant + memory rules)? (y/N): " mem_ans
+  read -r -p "$(t "install_addonb_prompt")" mem_ans
   if [[ "${mem_ans}" =~ ^([yY]|[yY][eE][sS])$ ]]; then
     enable_memory=true
   fi
@@ -392,20 +425,20 @@ resolved_qdrant_mode=""
 
 if [[ "${enable_memory}" == "true" ]]; then
   if [[ -z "${PYTHON_BIN}" ]]; then
-    echo -e "  ${YELLOW}[WARN] Python 3 tidak ditemukan. Add-on Central Memory MCP dilewati dengan aman.${NC}"
+    echo -e "  ${YELLOW}$(t "install_addonb_no_python")${NC}"
     enable_memory=false
   elif [[ ! -f "${SOURCE_MCP}/central_memory_mcp.py" || ! -d "${SOURCE_MEMORY}" ]]; then
-    echo -e "  ${YELLOW}[WARN] Folder sumber mcp/ atau memory/ tidak lengkap. Add-on Central Memory MCP dilewati.${NC}"
+    echo -e "  ${YELLOW}$(t "install_addonb_incomplete_src")${NC}"
     enable_memory=false
   else
     if [[ -n "${QDRANT_MODE}" ]]; then
       resolved_qdrant_mode="${QDRANT_MODE}"
     elif [[ "${IS_INTERACTIVE}" == "true" ]]; then
-      echo "  Pilih mode Qdrant untuk Central Memory MCP:"
-      echo "    [1] Local Embedded (tanpa server eksternal, simpan di ~/.gemini/memory/qdrant_local) [Default]"
-      echo "    [2] Localhost Server (download binary resmi Qdrant ke ~/.gemini/bin/, port 6333)"
-      echo "    [3] Remote VPS (QDRANT_URL eksternal / HTTPS)"
-      read -r -p "  Masukkan pilihan (1/2/3) [Default: 1]: " q_choice
+      echo "$(t "install_addonb_qdrant_prompt")"
+      echo "$(t "install_addonb_qdrant_opt1")"
+      echo "$(t "install_addonb_qdrant_opt2")"
+      echo "$(t "install_addonb_qdrant_opt3_unix")"
+      read -r -p "$(t "install_addonb_qdrant_ask")" q_choice
       case "${q_choice}" in
         2) resolved_qdrant_mode="localhost" ;;
         3) resolved_qdrant_mode="remote" ;;
@@ -415,20 +448,20 @@ if [[ "${enable_memory}" == "true" ]]; then
       resolved_qdrant_mode="local"
     fi
 
-    echo -e "  ${CYAN}[i] Mode Qdrant terpilih: ${resolved_qdrant_mode}${NC}"
+    echo -e "  ${CYAN}$(t "install_addonb_qdrant_selected" "${resolved_qdrant_mode}")${NC}"
 
     mkdir -p "${TARGET_MCP}" "${TARGET_MEMORY}"
     cp -f "${SOURCE_MCP}/central_memory_mcp.py" "${TARGET_MCP}/central_memory_mcp.py"
     cp -f "${SOURCE_MCP}/requirements.txt" "${TARGET_MCP}/requirements.txt"
     cp -f "${SOURCE_MEMORY}"/*.md "${TARGET_MEMORY}/"
-    echo -e "  ${GREEN}[OK] File MCP & memory rules disalin ke ${TARGET_MCP} & ${TARGET_MEMORY}.${NC}"
+    echo -e "  ${GREEN}$(t "install_addonb_files_copied" "${TARGET_MCP}" "${TARGET_MEMORY}")${NC}"
 
     case "${resolved_qdrant_mode}" in
       local)
         qdrant_local_dir="${TARGET_MEMORY}/qdrant_local"
         mkdir -p "${qdrant_local_dir}"
-        echo -e "  ${GREEN}[OK] Direktori Qdrant Local Embedded siap di ${qdrant_local_dir}.${NC}"
-        echo -e "  ${CYAN}[INFO] Contoh env di mcp_config.json: \"QDRANT_LOCAL_PATH\": \"${qdrant_local_dir}\"${NC}"
+        echo -e "  ${GREEN}$(t "install_addonb_local_ready" "${qdrant_local_dir}")${NC}"
+        echo -e "  ${CYAN}$(t "install_addonb_local_hint_unix" "${qdrant_local_dir}")${NC}"
         ;;
       localhost)
         qdrant_storage_dir="${TARGET_MEMORY}/qdrant_storage"
@@ -441,11 +474,11 @@ service:
 storage:
   storage_path: ${qdrant_storage_dir}
 YAML
-        echo -e "  ${GREEN}[OK] Konfigurasi Qdrant lokal dibuat di ${qdrant_config_path}.${NC}"
+        echo -e "  ${GREEN}$(t "install_addonb_localhost_cfg" "${qdrant_config_path}")${NC}"
 
         qdrant_bin_path="${TARGET_BIN}/qdrant"
         if [[ -x "${qdrant_bin_path}" ]]; then
-          echo -e "  ${GREEN}[OK] Binary Qdrant sudah tersedia di ${qdrant_bin_path}.${NC}"
+          echo -e "  ${GREEN}$(t "install_addonb_localhost_bin_exists" "${qdrant_bin_path}")${NC}"
         else
           asset_name=""
           case "${OS_NAME}:${ARCH_NAME}" in
@@ -464,11 +497,11 @@ YAML
           esac
 
           if [[ -z "${asset_name}" ]]; then
-            echo -e "  ${YELLOW}[WARN] Kombinasi OS/Arch (${OS_NAME}/${ARCH_NAME}) tidak memiliki binary Qdrant prebuilt otomatis.${NC}"
+            echo -e "  ${YELLOW}$(t "install_addonb_localhost_unsupported_arch" "${OS_NAME}" "${ARCH_NAME}")${NC}"
           else
             download_url="https://github.com/qdrant/qdrant/releases/latest/download/${asset_name}"
             tmp_archive="$(mktemp "/tmp/qdrant-XXXXXX.tar.gz")"
-            echo -e "  ${CYAN}[*] Mengunduh ${asset_name} ke ${TARGET_BIN}...${NC}"
+            echo -e "  ${CYAN}$(t "install_addonb_localhost_dl_unix" "${asset_name}" "${TARGET_BIN}")${NC}"
             download_ok=false
             if command -v curl >/dev/null 2>&1; then
               if curl -fsSL "${download_url}" -o "${tmp_archive}"; then
@@ -479,24 +512,24 @@ YAML
                 download_ok=true
               fi
             else
-              echo -e "  ${YELLOW}[WARN] curl/wget tidak ditemukan untuk mengunduh Qdrant.${NC}"
+              echo -e "  ${YELLOW}$(t "install_addonb_localhost_no_dl_tool")${NC}"
             fi
 
             if [[ "${download_ok}" == "true" ]] && tar -xzf "${tmp_archive}" -C "${TARGET_BIN}"; then
               chmod +x "${qdrant_bin_path}" 2>/dev/null || true
-              echo -e "  ${GREEN}[OK] Binary Qdrant berhasil diunduh ke ${qdrant_bin_path}.${NC}"
+              echo -e "  ${GREEN}$(t "install_addonb_localhost_dl_ok" "${qdrant_bin_path}")${NC}"
             else
-              echo -e "  ${YELLOW}[WARN] Gagal mengunduh/mengekstrak binary Qdrant (offline/diblokir).${NC}"
-              echo "         Unduh manual dari https://github.com/qdrant/qdrant/releases (${asset_name}) dan ekstrak ke ${TARGET_BIN}."
+              echo -e "  ${YELLOW}$(t "install_addonb_localhost_dl_fail_unix")${NC}"
+              echo "$(t "install_addonb_localhost_dl_manual_unix" "${asset_name}" "${TARGET_BIN}")"
             fi
             rm -f "${tmp_archive}"
           fi
         fi
-        echo -e "  ${CYAN}[INFO] Jalankan Qdrant lokal: ${qdrant_bin_path} --config-path ${qdrant_config_path}${NC}"
-        echo "         Lalu set QDRANT_URL=http://127.0.0.1:6333 di mcp_config.json."
+        echo -e "  ${CYAN}$(t "install_addonb_localhost_run_hint" "${qdrant_bin_path}" "${qdrant_config_path}")${NC}"
+        echo "$(t "install_addonb_localhost_url_hint")"
         ;;
       remote)
-        echo -e "  ${CYAN}[INFO] Mode Remote VPS dipilih. Set QDRANT_URL & QDRANT_API_KEY di mcp_config.json.${NC}"
+        echo -e "  ${CYAN}$(t "install_addonb_remote_hint")${NC}"
         ;;
     esac
 
@@ -505,41 +538,41 @@ YAML
     if [[ ! -x "${VENV_PYTHON}" ]]; then
       want_venv=false
       if [[ "${IS_INTERACTIVE}" == "true" ]]; then
-        read -r -p "  Buat Python .venv & install dependencies (requirements.txt) di ${VENV_DIR}? (y/N): " venv_ans
+        read -r -p "$(t "install_addonb_venv_prompt" "${VENV_DIR}")" venv_ans
         if [[ "${venv_ans}" =~ ^([yY]|[yY][eE][sS])$ ]]; then
           want_venv=true
         fi
       fi
       if [[ "${want_venv}" == "true" ]]; then
-        echo -e "  ${CYAN}[*] Membuat virtual environment di ${VENV_DIR}...${NC}"
+        echo -e "  ${CYAN}$(t "install_addonb_venv_creating" "${VENV_DIR}")${NC}"
         "${PYTHON_BIN}" -m venv "${VENV_DIR}"
-        "${VENV_PYTHON}" -m pip install --upgrade pip || echo -e "  ${YELLOW}[WARN] Upgrade pip gagal.${NC}"
-        "${VENV_PYTHON}" -m pip install -r "${TARGET_MCP}/requirements.txt" || echo -e "  ${YELLOW}[WARN] Instalasi requirements.txt gagal.${NC}"
+        "${VENV_PYTHON}" -m pip install --upgrade pip || echo -e "  ${YELLOW}$(t "install_addonb_venv_pip_warn")${NC}"
+        "${VENV_PYTHON}" -m pip install -r "${TARGET_MCP}/requirements.txt" || echo -e "  ${YELLOW}$(t "install_addonb_venv_req_warn")${NC}"
       else
-        echo -e "  ${CYAN}[INFO] Untuk setup venv manual nanti, jalankan:${NC}"
+        echo -e "  ${CYAN}$(t "install_addonb_venv_manual_hint")${NC}"
         echo "         ${PYTHON_BIN} -m venv \"${VENV_DIR}\" && \"${VENV_PYTHON}\" -m pip install -r \"${TARGET_MCP}/requirements.txt\""
       fi
     else
-      echo -e "  ${GREEN}[OK] Virtual environment .venv sudah ada di ${VENV_DIR}.${NC}"
+      echo -e "  ${GREEN}$(t "install_addonb_venv_exists" "${VENV_DIR}")${NC}"
     fi
   fi
 else
-  echo -e "  ${YELLOW}[SKIP] Add-on Central Memory MCP tidak dipilih.${NC}"
+  echo -e "  ${YELLOW}$(t "install_addonb_skipped")${NC}"
 fi
 
 # ------------------------------------------------------------
-# ADD-ON C: Qdrant SSH Tunnel (Khusus Windows — Skip di Unix/macOS)
+# ADD-ON C: Qdrant SSH Tunnel (Windows-only -- Skip on Unix/macOS)
 # ------------------------------------------------------------
 echo ""
-echo -e "${YELLOW}[ADD-ON C] Qdrant SSH Tunnel (Windows-only)...${NC}"
+echo -e "${YELLOW}$(t "install_addonc_start_unix")${NC}"
 if [[ "${enable_memory}" == "true" && "${resolved_qdrant_mode}" == "remote" ]]; then
-  echo "  [INFO] Di Unix/macOS, gunakan: 'ssh -N -L 127.0.0.1:6333:127.0.0.1:6333 <SSH_USER>@<VPS_IP>' bila perlu tunnel."
+  echo "$(t "install_addonc_unix_info")"
 else
-  echo "  [SKIP] Add-on tunnel .vbs khusus Windows (dan tidak diperlukan pada mode ${resolved_qdrant_mode:-non-remote})."
+  echo "$(t "install_addonc_unix_skip" "${resolved_qdrant_mode:-non-remote}")"
 fi
 
 # ------------------------------------------------------------
-# Simpan Profil Add-on ke ~/.gemini/.addons.json
+# Save Add-on Profile to ~/.gemini/.addons.json
 # ------------------------------------------------------------
 if [[ "${enable_memory}" == "true" ]]; then
   qdrant_mode_json="\"${resolved_qdrant_mode}\""
@@ -551,6 +584,7 @@ escaped_lang="${resolved_response_language//\"/\\\"}"
 
 cat > "${ADDONS_PROFILE}" <<EOF
 {
+  "uiLanguage": "${UI_LANGUAGE}",
   "responseLanguage": "${escaped_lang}",
   "centralMemory": ${enable_memory},
   "qdrantMode": ${qdrant_mode_json},
@@ -560,17 +594,17 @@ EOF
 
 echo ""
 echo -e "${GREEN}============================================================${NC}"
-echo -e "${GREEN}  INSTALASI SELESAI!                                        ${NC}"
+echo -e "${GREEN}$(t "install_done_title")${NC}"
 echo -e "${GREEN}============================================================${NC}"
-echo -e "${GREEN}Ringkasan lokasi terpasang:${NC}"
+echo -e "${GREEN}$(t "install_done_summary")${NC}"
 echo -e "${GREEN}  - Agents (Config)      : ${TARGET_CONFIG_AGENTS}${NC}"
 echo -e "${GREEN}  - Agents (Antigravity) : ${TARGET_ANTIGRAVITY_AGENTS}${NC}"
 echo -e "${GREEN}  - Plugin (SDLC)        : ${TARGET_CONFIG_PLUGINS_SDLC}${NC}"
 echo -e "${GREEN}  - Plugin (RTK)         : ${TARGET_CONFIG_PLUGINS_RTK}${NC}"
 echo -e "${GREEN}  - Deterministic Gate   : ${TARGET_SCRIPTS}/verify-gate.mjs & verify-gate.ps1${NC}"
 echo -e "${GREEN}  - Global Rules         : ${TARGET_GEMINI_MD}${NC}"
-echo -e "${GREEN}  - Add-ons Profile      : ${ADDONS_PROFILE} (responseLanguage=${resolved_response_language}, centralMemory=${enable_memory}, qdrantMode=${resolved_qdrant_mode:-null}, sshTunnel=false)${NC}"
+echo -e "${GREEN}  - Add-ons Profile      : ${ADDONS_PROFILE} (uiLanguage=${UI_LANGUAGE}, responseLanguage=${resolved_response_language}, centralMemory=${enable_memory}, qdrantMode=${resolved_qdrant_mode:-null}, sshTunnel=false)${NC}"
 echo ""
-echo -e "${CYAN}Langkah berikutnya:${NC}"
-echo "  1. Restart / buka ulang Antigravity atau sesi Gemini CLI Anda."
-echo "  2. Verifikasi kesehatan instalasi dengan: bash verify.sh"
+echo -e "${CYAN}$(t "install_done_next")${NC}"
+echo "$(t "install_done_next_1")"
+echo "$(t "install_done_next_2_unix")"

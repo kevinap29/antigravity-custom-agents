@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Sinkronisasi & update Antigravity Custom Agents, SDLC Plugin, RTK Plugin, Deterministic Gate,
-# serta Add-ons aktif (~/.gemini/.addons.json) ke ~/.gemini.
+# Sync and update Antigravity Custom Agents, SDLC Plugin, RTK Plugin, Deterministic Gate,
+# and active Add-ons (~/.gemini/.addons.json) to ~/.gemini.
 
 GEMINI_MD_MODE="skip"
 WITH_SECURITY_TOOLS=false
 WITH_MEMORY=false
 QDRANT_MODE=""
 RESPONSE_LANGUAGE=""
+UI_LANGUAGE=""
 
 for arg in "$@"; do
   case "$arg" in
@@ -27,23 +28,48 @@ for arg in "$@"; do
     --response-language=*)
       RESPONSE_LANGUAGE="${arg#*=}"
       ;;
+    --ui-language=*)
+      UI_LANGUAGE="$(printf '%s' "${arg#*=}" | tr '[:upper:]' '[:lower:]')"
+      if [[ "${UI_LANGUAGE}" != "en" && "${UI_LANGUAGE}" != "id" ]]; then
+        echo "[ERROR] Invalid --ui-language value: '${UI_LANGUAGE}'. Valid options: en, id." >&2
+        exit 1
+      fi
+      ;;
     -h|--help)
-      echo "Penggunaan: bash update.sh [--gemini-mode=skip|prompt|overwrite|merge] [--with-security-tools] [--with-memory] [--qdrant-mode=local|localhost|remote] [--response-language=<lang>]"
+      echo "Usage: bash update.sh [--gemini-mode=skip|prompt|overwrite|merge] [--with-security-tools] [--with-memory] [--qdrant-mode=local|localhost|remote] [--response-language=<lang>] [--ui-language=en|id]"
       exit 0
       ;;
     *)
-      echo "Argumen tidak dikenal: $arg" >&2
+      echo "[ERROR] Unknown argument: $arg" >&2
       exit 1
       ;;
   esac
 done
 
+IS_INTERACTIVE=false
+if [[ -t 0 ]]; then
+  IS_INTERACTIVE=true
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_SCRIPT="${SCRIPT_DIR}/install.sh"
 VERIFY_SCRIPT="${SCRIPT_DIR}/verify.sh"
+I18N_SCRIPT="${SCRIPT_DIR}/scripts/i18n.sh"
+
+if [[ ! -f "${I18N_SCRIPT}" ]]; then
+  echo "[ERROR] i18n helper script not found at ${I18N_SCRIPT}." >&2
+  exit 1
+fi
+# shellcheck source=scripts/i18n.sh
+. "${I18N_SCRIPT}"
+
+RESOLVED_HOME="${ANTIGRAVITY_HOME:-${HOME}}"
+ADDONS_PROFILE="${RESOLVED_HOME}/.gemini/.addons.json"
+
+resolve_ui_language "${UI_LANGUAGE}" "${ADDONS_PROFILE}" "${IS_INTERACTIVE}" "true"
 
 if [[ ! -f "${INSTALL_SCRIPT}" || ! -f "${VERIFY_SCRIPT}" ]]; then
-  echo "[ERROR] Skrip install.sh atau verify.sh tidak ditemukan di ${SCRIPT_DIR}." >&2
+  echo "$(t "update_err_missing_scripts" "${SCRIPT_DIR}")" >&2
   exit 1
 fi
 
@@ -52,22 +78,20 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 echo -e "${CYAN}============================================================${NC}"
-echo -e "${CYAN}  Antigravity Bundle Updater (Unix/macOS)                   ${NC}"
+echo -e "${CYAN}$(t "update_banner_unix")${NC}"
 echo -e "${CYAN}============================================================${NC}"
 
 if [[ -d "${SCRIPT_DIR}/.git" ]] && command -v git >/dev/null 2>&1; then
   if [[ -n "$(git -C "${SCRIPT_DIR}" remote 2>/dev/null || true)" ]]; then
-    echo -e "${YELLOW}[*] Menarik pembaruan terbaru dari Git remote...${NC}"
+    echo -e "${YELLOW}$(t "update_git_pull")${NC}"
     git -C "${SCRIPT_DIR}" pull --ff-only
   else
-    echo "[i] Repositori Git belum memiliki remote; melewati git pull."
+    echo "$(t "update_git_no_remote")"
   fi
 else
-  echo "[i] Bukan repositori Git (mode arsip/ZIP); langsung menyinkronkan file lokal."
+  echo "$(t "update_no_git")"
 fi
 
-RESOLVED_HOME="${ANTIGRAVITY_HOME:-${HOME}}"
-ADDONS_PROFILE="${RESOLVED_HOME}/.gemini/.addons.json"
 if [[ -f "${ADDONS_PROFILE}" ]]; then
   if grep -Eq '"centralMemory"[[:space:]]*:[[:space:]]*true' "${ADDONS_PROFILE}"; then
     WITH_MEMORY=true
@@ -87,14 +111,14 @@ if [[ -f "${ADDONS_PROFILE}" ]]; then
       RESPONSE_LANGUAGE="${saved_lang}"
     fi
   fi
-  echo "[i] Profil .addons.json ditemukan (responseLanguage=${RESPONSE_LANGUAGE:-English}, centralMemory=${WITH_MEMORY}, qdrantMode=${QDRANT_MODE:-null})."
+  echo "$(t "update_addons_found" "uiLanguage=${UI_LANGUAGE}, responseLanguage=${RESPONSE_LANGUAGE:-English}, centralMemory=${WITH_MEMORY}, qdrantMode=${QDRANT_MODE:-null}")"
 fi
 
 if [[ -z "${RESPONSE_LANGUAGE}" ]]; then
   RESPONSE_LANGUAGE="English"
 fi
 
-INSTALL_ARGS=("--gemini-mode=${GEMINI_MD_MODE}" "--response-language=${RESPONSE_LANGUAGE}" "--non-interactive")
+INSTALL_ARGS=("--gemini-mode=${GEMINI_MD_MODE}" "--response-language=${RESPONSE_LANGUAGE}" "--ui-language=${UI_LANGUAGE}" "--non-interactive")
 if [[ "${WITH_SECURITY_TOOLS}" == "true" ]]; then
   INSTALL_ARGS+=("--with-security-tools")
 fi
@@ -106,9 +130,9 @@ if [[ "${WITH_MEMORY}" == "true" ]]; then
 fi
 
 echo ""
-echo -e "${YELLOW}[*] Menjalankan installer sinkronisasi (--gemini-mode=${GEMINI_MD_MODE})...${NC}"
+echo -e "${YELLOW}$(t "update_run_install" "${GEMINI_MD_MODE}")${NC}"
 bash "${INSTALL_SCRIPT}" "${INSTALL_ARGS[@]}"
 
 echo ""
-echo -e "${YELLOW}[*] Menjalankan verifikasi kesehatan instalasi...${NC}"
-bash "${VERIFY_SCRIPT}"
+echo -e "${YELLOW}$(t "update_run_verify")${NC}"
+bash "${VERIFY_SCRIPT}" "--ui-language=${UI_LANGUAGE}"

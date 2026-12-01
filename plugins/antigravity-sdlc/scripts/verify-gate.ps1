@@ -19,13 +19,13 @@ if ([string]::IsNullOrWhiteSpace($scriptDir)) {
 
 $gateMjs = Join-Path $scriptDir "verify-gate.mjs"
 if (-not (Test-Path -LiteralPath $gateMjs)) {
-    Write-Error "verify-gate.mjs tidak ditemukan di: $gateMjs"
+    Write-Error "verify-gate.mjs not found at: $gateMjs"
     exit 1
 }
 
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
 if ($null -eq $nodeCmd) {
-    Write-Error "Node.js ('node') diperlukan untuk menjalankan verify-gate.mjs tetapi tidak ditemukan di PATH."
+    Write-Error "Node.js ('node') is required to run verify-gate.mjs but was not found in PATH."
     exit 1
 }
 

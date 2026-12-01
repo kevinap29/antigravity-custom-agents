@@ -1,18 +1,35 @@
 <#
 .SYNOPSIS
-    Verifikasi kesehatan instalasi Antigravity Custom Agents, SDLC Plugin, RTK Plugin,
-    Deterministic Gate, GEMINI.md, serta Add-ons aktif (~/.gemini/.addons.json).
+    Health-check for installed Antigravity Custom Agents, SDLC Plugin, RTK Plugin,
+    Deterministic Gate, GEMINI.md, and active Add-ons (~/.gemini/.addons.json).
 .DESCRIPTION
-    Memeriksa seluruh komponen Core dan komponen Add-on (Central Memory MCP sesuai qdrantMode
-    dan Qdrant SSH Tunnel) berdasarkan profil di ~/.gemini/.addons.json.
+    Checks all Core components and Add-on components (Central Memory MCP per qdrantMode
+    and Qdrant SSH Tunnel) based on the profile in ~/.gemini/.addons.json.
+.PARAMETER UiLanguage
+    CLI output language: en (English) or id (Bahasa Indonesia). Defaults to saved preference in .addons.json, prompt if interactive & missing, or en.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\verify.ps1
 #>
 
 [CmdletBinding()]
-param()
+param(
+    [ValidateSet("", "en", "id")]
+    [string]$UiLanguage = ""
+)
 
 $ErrorActionPreference = "Stop"
+
+$scriptRoot = $PSScriptRoot
+if ([string]::IsNullOrWhiteSpace($scriptRoot)) {
+    $scriptRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
+}
+$i18nScript = Join-Path $scriptRoot "scripts\i18n.ps1"
+if (-not (Test-Path $i18nScript)) {
+    throw "i18n helper script not found at $i18nScript"
+}
+. $i18nScript
+
+$isInteractive = [Environment]::UserInteractive -and (-not [Console]::IsInputRedirected)
 
 $resolvedHome = if (-not [string]::IsNullOrWhiteSpace($env:ANTIGRAVITY_HOME)) {
     $env:ANTIGRAVITY_HOME
@@ -33,16 +50,20 @@ $binDir = Join-Path $geminiDir "bin"
 $geminiMdPath = Join-Path $geminiDir "GEMINI.md"
 $addonsProfilePath = Join-Path $geminiDir ".addons.json"
 
+$resolvedUiLanguage = Resolve-UiLanguage -ExplicitLanguage $UiLanguage -AddonsProfilePath $addonsProfilePath -IsInteractive $isInteractive -AllowSaved $true
+$script:CurrentUiLanguage = $resolvedUiLanguage
+
 $expectedAgents = @(
-    "db-data-engineer.md",
-    "devops-git-ops.md",
-    "dotnet-cqrs-dev.md",
-    "dotnet-webforms-dev.md",
-    "frontend-mobile-dev.md",
-    "pr-review-fixer.md",
-    "qa-code-reviewer.md",
-    "sdlc-team-lead.md",
-    "ui-prototyper.md"
+    "code-explorer.md",
+    "db-engineer.md",
+    "devops-release.md",
+    "dotnet-backend.md",
+    "frontend-mobile.md",
+    "pr-fixer.md",
+    "qa-auditor.md",
+    "team-lead.md",
+    "ui-prototyper.md",
+    "webforms-legacy.md"
 )
 
 $expectedSdlcFiles = @(
@@ -77,7 +98,7 @@ if (Test-Path $addonsProfilePath) {
             $qdrantMode = "remote"
         }
     } catch {
-        Write-Host "[WARN] Gagal membaca $addonsProfilePath; hanya memverifikasi Core." -ForegroundColor Yellow
+        Write-Host (Get-I18nText -Key "verify_addons_warn" -Args @($addonsProfilePath)) -ForegroundColor Yellow
     }
 }
 
@@ -94,9 +115,9 @@ if ($centralMemoryEnabled) {
 if ($sshTunnelEnabled) { $totalRequired += 2 }
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  Antigravity Bundle Health-Check (Windows)                 " -ForegroundColor Cyan
+Write-Host (Get-I18nText -Key "verify_banner_win") -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "Direktori target: $geminiDir`n" -ForegroundColor Gray
+Write-Host ((Get-I18nText -Key "common_target_dir" -Args @($geminiDir)) + "`n") -ForegroundColor Gray
 
 function Test-BundleFile {
     param(
@@ -105,11 +126,11 @@ function Test-BundleFile {
     )
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
     if ($null -eq $item) {
-        Write-Host "  [FAIL] $Label -> Tidak ditemukan ($Path)" -ForegroundColor Red
+        Write-Host (Get-I18nText -Key "verify_fail_missing" -Args @($Label, $Path)) -ForegroundColor Red
         return $false
     }
     if (-not (Test-Path -LiteralPath $Path)) {
-        Write-Host "  [FAIL] $Label -> Symlink rusak/dangling ($Path)" -ForegroundColor Red
+        Write-Host (Get-I18nText -Key "verify_fail_symlink" -Args @($Label, $Path)) -ForegroundColor Red
         return $false
     }
     Write-Host "  [OK]   $Label" -ForegroundColor Green
@@ -122,26 +143,26 @@ function Test-BundleDir {
         [string]$Label
     )
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
-        Write-Host "  [FAIL] $Label -> Direktori tidak ditemukan ($Path)" -ForegroundColor Red
+        Write-Host (Get-I18nText -Key "verify_fail_dir" -Args @($Label, $Path)) -ForegroundColor Red
         return $false
     }
     Write-Host "  [OK]   $Label" -ForegroundColor Green
     return $true
 }
 
-Write-Host "[1/7] Memeriksa Agents di config\agents ($($expectedAgents.Count) file)..." -ForegroundColor Cyan
+Write-Host (Get-I18nText -Key "verify_step1" -Args @($expectedAgents.Count)) -ForegroundColor Cyan
 foreach ($agent in $expectedAgents) {
     $path = Join-Path $configAgentsDir $agent
     if (Test-BundleFile -Path $path -Label "config\agents\$agent") { $okCount++ } else { $failCount++ }
 }
 
-Write-Host "`n[2/7] Memeriksa Agents di antigravity\agents ($($expectedAgents.Count) file)..." -ForegroundColor Cyan
+Write-Host ("`n" + (Get-I18nText -Key "verify_step2" -Args @($expectedAgents.Count))) -ForegroundColor Cyan
 foreach ($agent in $expectedAgents) {
     $path = Join-Path $antigravityAgentsDir $agent
     if (Test-BundleFile -Path $path -Label "antigravity\agents\$agent") { $okCount++ } else { $failCount++ }
 }
 
-Write-Host "`n[3/7] Memeriksa Plugin antigravity-sdlc ($($expectedSdlcFiles.Count) file)..." -ForegroundColor Cyan
+Write-Host ("`n" + (Get-I18nText -Key "verify_step3" -Args @($expectedSdlcFiles.Count))) -ForegroundColor Cyan
 foreach ($sdlcFile in $expectedSdlcFiles) {
     $path = Join-Path $configSdlcDir $sdlcFile
     if (Test-BundleFile -Path $path -Label "config\plugins\antigravity-sdlc\$sdlcFile") { $okCount++ } else { $failCount++ }
@@ -151,20 +172,20 @@ $sdlcHooksPath = Join-Path $configSdlcDir "hooks.json"
 if (Test-Path -LiteralPath $sdlcHooksPath) {
     $sdlcHooksRaw = Get-Content -LiteralPath $sdlcHooksPath -Raw -Encoding UTF8
     if ($sdlcHooksRaw -match '__HOOK_SCRIPT_PATH__') {
-        Write-Host "  [WARN] hooks.json masih berisi placeholder __HOOK_SCRIPT_PATH__ (jalankan install.ps1 / update.ps1)" -ForegroundColor Yellow
+        Write-Host (Get-I18nText -Key "verify_warn_placeholder") -ForegroundColor Yellow
         $warnCount++
     }
 }
 
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
 if ($null -ne $nodeCmd) {
-    Write-Host "  [OK]   Binary CLI 'node' tersedia di PATH ($($nodeCmd.Source))" -ForegroundColor Green
+    Write-Host (Get-I18nText -Key "verify_node_ok" -Args @($nodeCmd.Source)) -ForegroundColor Green
 } else {
-    Write-Host "  [WARN] Binary CLI 'node' belum ada di PATH (hook antigravity-sdlc-guardrails dinonaktifkan)" -ForegroundColor Yellow
+    Write-Host (Get-I18nText -Key "verify_node_warn") -ForegroundColor Yellow
     $warnCount++
 }
 
-Write-Host "`n[4/7] Memeriksa Plugin RTK & Binary CLI..." -ForegroundColor Cyan
+Write-Host ("`n" + (Get-I18nText -Key "verify_step4")) -ForegroundColor Cyan
 foreach ($rtkFile in $expectedRtkFiles) {
     $path = Join-Path $configRtkDir $rtkFile
     if (Test-BundleFile -Path $path -Label "config\plugins\rtk\$rtkFile") { $okCount++ } else { $failCount++ }
@@ -172,18 +193,18 @@ foreach ($rtkFile in $expectedRtkFiles) {
 
 $rtkCmd = Get-Command rtk -ErrorAction SilentlyContinue
 if ($null -ne $rtkCmd) {
-    Write-Host "  [OK]   Binary CLI 'rtk' tersedia di PATH ($($rtkCmd.Source))" -ForegroundColor Green
+    Write-Host (Get-I18nText -Key "verify_rtk_ok" -Args @($rtkCmd.Source)) -ForegroundColor Green
 } else {
-    Write-Host "  [WARN] Binary CLI 'rtk' belum ada di PATH (opsional; pasang via: winget install --id rtk-ai.rtk -e)" -ForegroundColor Yellow
+    Write-Host (Get-I18nText -Key "verify_rtk_warn_win") -ForegroundColor Yellow
     $warnCount++
 }
 
-Write-Host "`n[5/7] Memeriksa Core Deterministic Gate & Global Rules..." -ForegroundColor Cyan
+Write-Host ("`n" + (Get-I18nText -Key "verify_step5")) -ForegroundColor Cyan
 if (Test-BundleFile -Path (Join-Path $scriptsDir "verify-gate.mjs") -Label "scripts\verify-gate.mjs") { $okCount++ } else { $failCount++ }
 if (Test-BundleFile -Path (Join-Path $scriptsDir "verify-gate.ps1") -Label "scripts\verify-gate.ps1") { $okCount++ } else { $failCount++ }
 if (Test-BundleFile -Path $geminiMdPath -Label "GEMINI.md") { $okCount++ } else { $failCount++ }
 
-Write-Host "`n[6/7] Memeriksa Add-on Central Memory MCP..." -ForegroundColor Cyan
+Write-Host ("`n" + (Get-I18nText -Key "verify_step6_win")) -ForegroundColor Cyan
 if ($centralMemoryEnabled) {
     if (Test-BundleFile -Path (Join-Path $mcpDir "central_memory_mcp.py") -Label "mcp\central_memory_mcp.py") { $okCount++ } else { $failCount++ }
     if (Test-BundleFile -Path (Join-Path $mcpDir "requirements.txt") -Label "mcp\requirements.txt") { $okCount++ } else { $failCount++ }
@@ -198,40 +219,40 @@ if ($centralMemoryEnabled) {
             if (Test-BundleFile -Path (Join-Path $binDir "qdrant-config.yaml") -Label "bin\qdrant-config.yaml (mode=localhost)") { $okCount++ } else { $failCount++ }
             $qdrantExe = Join-Path $binDir "qdrant.exe"
             if (Test-Path $qdrantExe) {
-                Write-Host "  [OK]   bin\qdrant.exe tersedia ($qdrantExe)" -ForegroundColor Green
+                Write-Host (Get-I18nText -Key "verify_qdrant_bin_ok" -Args @($qdrantExe)) -ForegroundColor Green
             } else {
-                Write-Host "  [WARN] bin\qdrant.exe belum tersedia di $binDir (unduh manual jika mode=localhost)" -ForegroundColor Yellow
+                Write-Host (Get-I18nText -Key "verify_qdrant_bin_warn" -Args @($binDir)) -ForegroundColor Yellow
                 $warnCount++
             }
         }
         "remote" {
-            Write-Host "  [OK]   Mode Qdrant: remote (gunakan QDRANT_URL / QDRANT_API_KEY)" -ForegroundColor Green
+            Write-Host (Get-I18nText -Key "verify_qdrant_remote_ok") -ForegroundColor Green
         }
         default {
-            Write-Host "  [INFO] qdrantMode belum diset di .addons.json (profil lama)" -ForegroundColor Gray
+            Write-Host (Get-I18nText -Key "verify_qdrant_legacy_info") -ForegroundColor Gray
         }
     }
 
     $venvPython = Join-Path $mcpDir ".venv\Scripts\python.exe"
     if (Test-Path $venvPython) {
-        Write-Host "  [OK]   Python .venv tersedia ($venvPython)" -ForegroundColor Green
+        Write-Host (Get-I18nText -Key "verify_venv_ok" -Args @($venvPython)) -ForegroundColor Green
     } else {
-        Write-Host "  [WARN] Python .venv belum dibuat di $mcpDir\.venv (opsional)" -ForegroundColor Yellow
+        Write-Host (Get-I18nText -Key "verify_venv_warn" -Args @($mcpDir)) -ForegroundColor Yellow
         $warnCount++
     }
 } else {
-    Write-Host "  [SKIP] Add-on Central Memory MCP tidak aktif di .addons.json" -ForegroundColor DarkYellow
+    Write-Host (Get-I18nText -Key "verify_memory_skip") -ForegroundColor DarkYellow
 }
 
-Write-Host "`n[7/7] Memeriksa Add-on Qdrant SSH Tunnel & Security Scanners..." -ForegroundColor Cyan
+Write-Host ("`n" + (Get-I18nText -Key "verify_step7_win")) -ForegroundColor Cyan
 if ($sshTunnelEnabled) {
     if (Test-BundleFile -Path (Join-Path $scriptsDir "qdrant-tunnel.ps1") -Label "scripts\qdrant-tunnel.ps1") { $okCount++ } else { $failCount++ }
     if (Test-BundleFile -Path (Join-Path $scriptsDir "qdrant-tunnel-hidden.vbs") -Label "scripts\qdrant-tunnel-hidden.vbs") { $okCount++ } else { $failCount++ }
 
     if (Get-Command ssh -ErrorAction SilentlyContinue) {
-        Write-Host "  [OK]   OpenSSH client tersedia di PATH" -ForegroundColor Green
+        Write-Host (Get-I18nText -Key "verify_ssh_ok") -ForegroundColor Green
     } else {
-        Write-Host "  [WARN] ssh client tidak ditemukan di PATH" -ForegroundColor Yellow
+        Write-Host (Get-I18nText -Key "verify_ssh_warn") -ForegroundColor Yellow
         $warnCount++
     }
 
@@ -248,32 +269,32 @@ if ($sshTunnelEnabled) {
     }
 
     if (-not [string]::IsNullOrWhiteSpace($sshHostEnv) -and ($sshHostEnv -notmatch '<SSH_USER>|<VPS_IP>')) {
-        Write-Host "  [OK]   Env var QDRANT_SSH_HOST tersedia ($sshHostEnv, port $sshPortEnv)" -ForegroundColor Green
+        Write-Host (Get-I18nText -Key "verify_ssh_env_ok" -Args @($sshHostEnv, $sshPortEnv)) -ForegroundColor Green
     } else {
-        Write-Host "  [WARN] Env var QDRANT_SSH_HOST belum diset (tunnel akan gagal saat logon/restart)" -ForegroundColor Yellow
+        Write-Host (Get-I18nText -Key "verify_ssh_env_warn") -ForegroundColor Yellow
         $warnCount++
     }
 } else {
-    Write-Host "  [SKIP] Add-on Qdrant SSH Tunnel tidak aktif di .addons.json" -ForegroundColor DarkYellow
+    Write-Host (Get-I18nText -Key "verify_tunnel_skip") -ForegroundColor DarkYellow
 }
 
 foreach ($tool in @("gitleaks", "trivy")) {
     $cmd = Get-Command $tool -ErrorAction SilentlyContinue
     if ($null -ne $cmd) {
-        Write-Host "  [OK]   Scanner '$tool' tersedia ($($cmd.Source))" -ForegroundColor Green
+        Write-Host (Get-I18nText -Key "verify_scanner_ok" -Args @($tool, $cmd.Source)) -ForegroundColor Green
     } else {
-        Write-Host "  [INFO] Scanner '$tool' belum terpasang (opsional untuk verify-gate.mjs)" -ForegroundColor Gray
+        Write-Host (Get-I18nText -Key "verify_scanner_info" -Args @($tool)) -ForegroundColor Gray
     }
 }
-Write-Host "  [SKIP] Scanner 'semgrep' tidak didukung native di Windows" -ForegroundColor DarkYellow
+Write-Host (Get-I18nText -Key "verify_semgrep_skip") -ForegroundColor DarkYellow
 
 Write-Host "`n============================================================" -ForegroundColor Cyan
 if ($failCount -eq 0 -and $warnCount -eq 0) {
-    Write-Host "  HASIL: $okCount / $totalRequired komponen wajib OK (Semua sehat!)" -ForegroundColor Green
+    Write-Host (Get-I18nText -Key "verify_result_all_ok" -Args @($okCount, $totalRequired)) -ForegroundColor Green
 } elseif ($failCount -eq 0) {
-    Write-Host "  HASIL: $okCount / $totalRequired komponen wajib OK ($warnCount peringatan)" -ForegroundColor Yellow
+    Write-Host (Get-I18nText -Key "verify_result_warn" -Args @($okCount, $totalRequired, $warnCount)) -ForegroundColor Yellow
 } else {
-    Write-Host "  HASIL: $okCount / $totalRequired komponen wajib OK ($failCount gagal, $warnCount peringatan)" -ForegroundColor Red
+    Write-Host (Get-I18nText -Key "verify_result_fail" -Args @($okCount, $totalRequired, $failCount, $warnCount)) -ForegroundColor Red
 }
 Write-Host "============================================================" -ForegroundColor Cyan
 

@@ -1,23 +1,25 @@
 <#
 .SYNOPSIS
-    Sinkronisasi & update Antigravity Custom Agents, SDLC Plugin, RTK Plugin, Deterministic Gate,
-    serta Add-ons aktif (~/.gemini/.addons.json) ke ~/.gemini.
+    Sync and update Antigravity Custom Agents, SDLC Plugin, RTK Plugin, Deterministic Gate,
+    and active Add-ons (~/.gemini/.addons.json) to ~/.gemini.
 .DESCRIPTION
-    Menjalankan 'git pull --ff-only' bila dijalankan di dalam repositori Git yang memiliki remote,
-    membaca profil add-on (termasuk qdrantMode) dari ~/.gemini/.addons.json, menyalin ulang aset
-    terbaru melalui install.ps1, lalu memverifikasi dengan verify.ps1.
+    Runs 'git pull --ff-only' when executed inside a Git repository with a configured remote,
+    reads the add-on profile (including uiLanguage, responseLanguage, and qdrantMode) from ~/.gemini/.addons.json,
+    re-syncs latest assets via install.ps1, and verifies installation health with verify.ps1.
 .PARAMETER GeminiMdMode
-    Mode penanganan jika ~/.gemini/GEMINI.md sudah ada: Skip (default saat update), Prompt, Overwrite, atau Merge.
+    Handling mode if ~/.gemini/GEMINI.md already exists: Skip (default on update), Prompt, Overwrite, or Merge.
 .PARAMETER WithSecurityTools
-    Teruskan flag -WithSecurityTools ke install.ps1.
+    Forward the -WithSecurityTools flag to install.ps1.
 .PARAMETER WithMemory
-    Paksa aktifkan Add-on Central Memory MCP saat update.
+    Force-enable Central Memory MCP Add-on during update.
 .PARAMETER QdrantMode
-    Paksa mode Qdrant (Local, Localhost, Remote) saat update.
+    Force Qdrant mode (Local, Localhost, Remote) during update.
 .PARAMETER WithTunnel
-    Paksa aktifkan Add-on Qdrant SSH Tunnel saat update.
+    Force-enable Qdrant SSH Tunnel Add-on during update.
 .PARAMETER ResponseLanguage
-    Bahasa respons AI yang diteruskan ke install.ps1 (fallback dari .addons.json atau English).
+    AI response language forwarded to install.ps1 (fallback from .addons.json or English).
+.PARAMETER UiLanguage
+    CLI output and prompt language: en (English) or id (Bahasa Indonesia). Defaults to saved preference in .addons.json, prompt if interactive & missing, or en.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\update.ps1
 #>
@@ -31,7 +33,9 @@ param(
     [ValidateSet("", "Local", "Localhost", "Remote")]
     [string]$QdrantMode = "",
     [switch]$WithTunnel,
-    [string]$ResponseLanguage = ""
+    [string]$ResponseLanguage = "",
+    [ValidateSet("", "en", "id")]
+    [string]$UiLanguage = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -43,33 +47,14 @@ if ([string]::IsNullOrWhiteSpace($scriptRoot)) {
 
 $installScript = Join-Path $scriptRoot "install.ps1"
 $verifyScript = Join-Path $scriptRoot "verify.ps1"
+$i18nScript = Join-Path $scriptRoot "scripts\i18n.ps1"
 
-if (-not (Test-Path $installScript) -or -not (Test-Path $verifyScript)) {
-    throw "Skrip install.ps1 atau verify.ps1 tidak ditemukan di $scriptRoot"
+if (-not (Test-Path $i18nScript)) {
+    throw "i18n helper script not found at $i18nScript"
 }
+. $i18nScript
 
-Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host "  Antigravity Bundle Updater (Windows)                      " -ForegroundColor Cyan
-Write-Host "============================================================" -ForegroundColor Cyan
-
-$gitDir = Join-Path $scriptRoot ".git"
-$gitCmd = Get-Command git -ErrorAction SilentlyContinue
-if ((Test-Path $gitDir) -and ($null -ne $gitCmd)) {
-    $remotes = & git -C $scriptRoot remote 2>$null
-    if (-not [string]::IsNullOrWhiteSpace(($remotes | Out-String))) {
-        Write-Host "[*] Menarik pembaruan terbaru dari Git remote..." -ForegroundColor Yellow
-        & git -C $scriptRoot pull --ff-only
-        if ($LASTEXITCODE -ne 0) {
-            throw "git pull --ff-only gagal. Pastikan tidak ada perubahan lokal yang konflik."
-        }
-    } else {
-        Write-Host "[i] Repositori Git belum memiliki remote; melewati git pull." -ForegroundColor Gray
-    }
-} else {
-    Write-Host "[i] Bukan repositori Git (mode arsip/ZIP); langsung menyinkronkan file lokal." -ForegroundColor Gray
-}
-
-# Baca profil add-on eksisting (~/.gemini/.addons.json)
+$isInteractive = [Environment]::UserInteractive -and (-not [Console]::IsInputRedirected)
 $resolvedHome = if (-not [string]::IsNullOrWhiteSpace($env:ANTIGRAVITY_HOME)) {
     $env:ANTIGRAVITY_HOME
 } elseif (-not [string]::IsNullOrWhiteSpace($HOME)) {
@@ -78,6 +63,36 @@ $resolvedHome = if (-not [string]::IsNullOrWhiteSpace($env:ANTIGRAVITY_HOME)) {
     $env:USERPROFILE
 }
 $addonsProfilePath = Join-Path (Join-Path $resolvedHome ".gemini") ".addons.json"
+
+$resolvedUiLanguage = Resolve-UiLanguage -ExplicitLanguage $UiLanguage -AddonsProfilePath $addonsProfilePath -IsInteractive $isInteractive -AllowSaved $true
+$script:CurrentUiLanguage = $resolvedUiLanguage
+
+if (-not (Test-Path $installScript) -or -not (Test-Path $verifyScript)) {
+    throw (Get-I18nText -Key "update_err_missing_scripts" -Args @($scriptRoot))
+}
+
+Write-Host "============================================================" -ForegroundColor Cyan
+Write-Host (Get-I18nText -Key "update_banner_win") -ForegroundColor Cyan
+Write-Host "============================================================" -ForegroundColor Cyan
+
+$gitDir = Join-Path $scriptRoot ".git"
+$gitCmd = Get-Command git -ErrorAction SilentlyContinue
+if ((Test-Path $gitDir) -and ($null -ne $gitCmd)) {
+    $remotes = & git -C $scriptRoot remote 2>$null
+    if (-not [string]::IsNullOrWhiteSpace(($remotes | Out-String))) {
+        Write-Host (Get-I18nText -Key "update_git_pull") -ForegroundColor Yellow
+        & git -C $scriptRoot pull --ff-only
+        if ($LASTEXITCODE -ne 0) {
+            throw (Get-I18nText -Key "update_git_pull_fail")
+        }
+    } else {
+        Write-Host (Get-I18nText -Key "update_git_no_remote") -ForegroundColor Gray
+    }
+} else {
+    Write-Host (Get-I18nText -Key "update_no_git") -ForegroundColor Gray
+}
+
+# Read existing add-on profile (~/.gemini/.addons.json)
 $enableMemory = $WithMemory.IsPresent
 $enableTunnel = $WithTunnel.IsPresent
 $resolvedQdrantMode = $QdrantMode
@@ -101,9 +116,10 @@ if (Test-Path $addonsProfilePath) {
                 }
             }
         }
-        Write-Host "[i] Profil .addons.json ditemukan (responseLanguage=$(if ($resolvedResponseLanguage) { $resolvedResponseLanguage } else { 'English' }), centralMemory=$enableMemory, qdrantMode=$resolvedQdrantMode, sshTunnel=$enableTunnel)." -ForegroundColor Gray
+        $summaryParts = "uiLanguage=$resolvedUiLanguage, responseLanguage=$(if ($resolvedResponseLanguage) { $resolvedResponseLanguage } else { 'English' }), centralMemory=$enableMemory, qdrantMode=$resolvedQdrantMode, sshTunnel=$enableTunnel"
+        Write-Host (Get-I18nText -Key "update_addons_found" -Args @($summaryParts)) -ForegroundColor Gray
     } catch {
-        Write-Host "[WARN] Gagal membaca $addonsProfilePath; menggunakan flag CLI saja." -ForegroundColor Yellow
+        Write-Host (Get-I18nText -Key "update_addons_warn" -Args @($addonsProfilePath)) -ForegroundColor Yellow
     }
 }
 
@@ -114,6 +130,7 @@ if ([string]::IsNullOrWhiteSpace($resolvedResponseLanguage)) {
 $installArgs = @{
     GeminiMdMode     = $GeminiMdMode
     ResponseLanguage = $resolvedResponseLanguage
+    UiLanguage       = $resolvedUiLanguage
     NonInteractive   = $true
 }
 if ($WithSecurityTools.IsPresent) { $installArgs["WithSecurityTools"] = $true }
@@ -125,14 +142,14 @@ if ($enableMemory) {
 }
 if ($enableTunnel) { $installArgs["WithTunnel"] = $true }
 
-Write-Host "`n[*] Menjalankan installer sinkronisasi (GeminiMdMode=$GeminiMdMode)..." -ForegroundColor Yellow
+Write-Host ("`n" + (Get-I18nText -Key "update_run_install" -Args @($GeminiMdMode))) -ForegroundColor Yellow
 $global:LASTEXITCODE = 0
 & $installScript @installArgs
 if ($LASTEXITCODE -ne 0) {
-    throw "Proses instalasi/sinkronisasi gagal dengan exit code $LASTEXITCODE."
+    throw (Get-I18nText -Key "update_install_fail" -Args @($LASTEXITCODE))
 }
 
-Write-Host "`n[*] Menjalankan verifikasi kesehatan instalasi..." -ForegroundColor Yellow
+Write-Host ("`n" + (Get-I18nText -Key "update_run_verify")) -ForegroundColor Yellow
 $global:LASTEXITCODE = 0
-& $verifyScript
+& $verifyScript -UiLanguage $resolvedUiLanguage
 exit $LASTEXITCODE
