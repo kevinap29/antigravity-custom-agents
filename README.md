@@ -50,7 +50,7 @@ chmod +x install.sh && ./install.sh
   - **Progressive Model Escalation:** If `qa-auditor` emits `[CRITICAL][ESCALATE_MODEL]` or a `flash` subagent fails on iteration 2+, Team Lead spawns a new subagent with a higher model tier (`flash` → `inherit` → `pro`).
 - **Deterministic Quality & Security Gate (`plugins/antigravity-sdlc/scripts/verify-gate.mjs` + `verify-gate.ps1` wrapper):** Cross-platform Node.js single-source-of-truth gate auto-detecting `.NET` (Core/6–11, MAUI Blazor + unit tests, Legacy `.NET Framework` via `MSBuild`), `Node/SvelteKit` (monorepo-aware `npm run check`/`build`/`test` with Vitest detection), `Python` (`pytest`), plus static security scanners (`gitleaks`, `trivy`, and `semgrep` on Unix/macOS). Bundled inside `antigravity-sdlc` for sandboxed QA agents and mirrored to `~/.gemini/scripts/` by the installer for CLI convenience.
 - **Optional Central Memory MCP (`mcp/central_memory_mcp.py` + Qdrant):** Cross-session semantic memory (`BAAI/bge-small-en-v1.5` local CPU embeddings via `fastembed` + 3 Qdrant modes: Local Embedded / Localhost Server / Remote VPS, structural `blueprint_fingerprint` staleness check with `git_tree_hash` fallback), plus an optional auto-reconnecting SSH tunnel for restricted/office networks.
-- **Optional Graphify Code-Graph Lookup (`team-lead`, `code-explorer` & `qa-auditor`):** Zero-overhead intra-repo structural map for `Lane 2/3` tasks. `code-explorer` reads `GRAPH_REPORT.md` / reports `Graphify: NOT_FOUND` when missing, prompting `team-lead` to offer copy-ready setup commands (`pip install graphifyy`, `/graphify .`), while `templates/.antigravityignore` excludes heavy raw artifacts (`graph.json`, `*.html`, `cache/`).
+- **Optional Graphify & Code-Navigation MCPs (`team-lead`, `code-explorer`, `qa-auditor`, `pr-fixer`, `dotnet-backend`, `frontend-mobile`):** Zero-overhead intra-repo structural map for `Lane 2/3` tasks. `code-explorer` reads `GRAPH_REPORT.md` / reports `Graphify: NOT_FOUND` + `MCP Fit` when missing, prompting `team-lead` to offer copy-ready setup & anti-stale commands (`pip install graphifyy`, `/graphify .`, `/graphify . --watch`, `/graphify . --update`, and `graphify hook install`), while `templates/.antigravityignore` excludes heavy raw artifacts (`graph.json`, `*.html`, `cache/`). Optional `jCodeMunch`, `tokensave`, and `Serena` MCPs auto-skip silently when absent, on repos `< 30` files, or files `< 200` lines.
 - **Modular Installer (Core + 3 Add-ons + OS/Env Preflight Check):** Auto-detects OS & installed tools (e.g., automatically skips `semgrep` on Windows, checks `node` for guardrails), auto-migrates legacy `config/skills/` bundle folders, and persists Add-on selections in `~/.gemini/.addons.json` for `update` & `verify`.
 - **Token-Efficient English Prompts + Slim Personal Profile (`GEMINI.md`):** All `agents/*.md`, `plugins/antigravity-sdlc/skills/*/SKILL.md`, and `ENGINEERING_RULES.md` are written in concise bullet-style English, while `GEMINI.md` stays lightweight (only your Tech Stack, Response Language `-ResponseLanguage`/`--response-language`, and Tone).
 
@@ -111,7 +111,7 @@ antigravity-custom-agents/
 │   ├── AGENTS.md               # Project conventions & build/test template
 │   └── GEMINI.md               # Slim Personal Developer Profile template (installed to ~/.gemini/)
 ├── CHEATSHEET.md / .id.md      # Real-world prompt examples (English & Bahasa Indonesia)
-├── mcp_config.example.json     # Example MCP config (context7, fetch, sqlite, central_memory)
+├── mcp_config.example.json     # Example MCP config (context7, central_memory, jcodemunch, tokensave, serena)
 ├── install.ps1                 # Modular Windows Installer (Core + Add-ons + Env Check)
 ├── install.sh                  # Modular Linux / macOS Installer (Core + Add-ons + Env Check)
 ├── verify.ps1 / verify.sh      # Health-check for installed Core & Add-ons
@@ -302,7 +302,20 @@ bash uninstall.sh
 - **Team Project Templates (`templates/`):**
   - Copy `templates/.antigravityignore` to your project root as `.antigravityignore` to keep build folders (`bin/`, `obj/`, `node_modules/`, `.svelte-kit/`, `*.db-wal`, etc.) out of context.
   - Copy `templates/AGENTS.md` to your project root as `AGENTS.md` and fill in your stack and build/test commands.
-- **MCP Config (`mcp_config.example.json`):** Reference entries for `context7`, `fetch`, `sqlite`, `central_memory`, and `central_memory_local` to merge into `~/.gemini/antigravity/mcp_config.json`.
+- **MCP Config (`mcp_config.example.json`):** Reference entries for `context7`, `fetch`, `sqlite`, `central_memory`, `central_memory_local`, plus optional code-navigation MCPs (`jcodemunch`, `tokensave`, `serena`) to merge into `~/.gemini/antigravity/mcp_config.json`.
+
+### Optional Code-Navigation MCP Matrix (100% Optional, Zero Forced Setup)
+
+All code-navigation MCPs use **Silent Skip** when absent from `<mcp_servers>`, on small repos (`< 30` source files), or small target files (`< 200` lines), where `rg` + targeted `read_file` is faster:
+
+| Tool | Assigned Agents | Best For | Stack Notes & Mandatory `rg` Fallback |
+| :--- | :--- | :--- | :--- |
+| **`Graphify`** | `code-explorer`, `qa-auditor` *(summary via `team-lead`)* | Repo-wide architecture & god-nodes (`Lane 2/3`) | Keep fresh via `graphify hook install` (`post-commit`), `/graphify . --watch`, or `/graphify . --update`. Excluded raw artifacts live in `.antigravityignore`. |
+| **`jCodeMunch`** | `code-explorer`, `pr-fixer` | Surgical AST symbol slicing (`>= 200`-line files) | Skipped automatically on repos `< 30` files or files `< 200` lines; `rg` fallback for partial-AST files. |
+| **`tokensave`** | `qa-auditor`, `pr-fixer` | Diff/caller impact & sibling/boundary sweeps | Skipped automatically on repos `< 30` files; `rg` fallback for implicit edges. |
+| **`Serena`** | `dotnet-backend`, `frontend-mobile` *(opt-in)* | Large `.NET 6–11` C# refactors | Prefer a **`.slnf` backend filter** over full MAUI `.sln`; skipped on `< 30` file repos, `webforms-legacy`, `db-engineer`, `ui-prototyper`, and `devops-release`. |
+
+> **Mandatory Blind-Spot Fallback:** Every agent always falls back to `rg` + `read_file` for **CQRS `IMediator.Send(...)`**, **DI interface bindings**, **legacy WebForms** (`.aspx` ↔ `.aspx.cs` / `.designer.cs`), and **.NET MAUI Hybrid Blazor** `.razor` markup / `@code { ... }` / `@bind` / `EventCallback` (while `.cs` / `.razor.cs` / Services can still use symbol navigation).
 
 ---
 

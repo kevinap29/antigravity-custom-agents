@@ -50,7 +50,7 @@ chmod +x install.sh && ./install.sh
   - **Progressive Model Escalation:** Jika `qa-auditor` memberi tag `[CRITICAL][ESCALATE_MODEL]` atau gagal di iterasi ke-2 pada model `flash`, Team Lead otomatis men-spawn subagent baru dengan kelas model lebih tinggi (`flash` → `inherit` → `pro`).
 - **Deterministic Quality & Security Gate (`plugins/antigravity-sdlc/scripts/verify-gate.mjs` + wrapper `verify-gate.ps1`):** Single source of truth lintas-platform (Node.js) untuk auto-detect `.NET` (Core/6–11, MAUI Blazor + unit tests, Legacy `.NET Framework` via `MSBuild`), `Node/SvelteKit` (monorepo-aware `npm run check`/`build`/`test` dengan deteksi Vitest), `Python` (`pytest`), serta static security scanner (`gitleaks`, `trivy`, dan `semgrep` di Unix/macOS). Dibundel dalam `antigravity-sdlc` agar bisa diakses agent QA di sandbox dan otomatis di-mirror oleh installer ke `~/.gemini/scripts/` untuk pemakaian CLI.
 - **Central Memory MCP Opsional (`mcp/central_memory_mcp.py` + Qdrant):** Memori semantik lintas sesi (`BAAI/bge-small-en-v1.5` via `fastembed` lokal CPU + Qdrant 3 mode: Local Embedded / Localhost Server / Remote VPS, pengecekan staleness struktural `blueprint_fingerprint` dengan fallback `git_tree_hash`), lengkap dengan auto-reconnecting SSH tunnel opsional untuk jaringan kantor/restricted.
-- **Graphify Code-Graph Lookup Opsional (`team-lead`, `code-explorer` & `qa-auditor`):** Peta struktur kode intra-repo untuk task `Lane 2/3`. `code-explorer` membaca `GRAPH_REPORT.md` / melaporkan `Graphify: NOT_FOUND` jika belum ada, sehingga `team-lead` menawarkan perintah setup siap salin (`pip install graphifyy`, `/graphify .`), sementara `templates/.antigravityignore` mengabaikan artefak berat (`graph.json`, `*.html`, `cache/`).
+- **Graphify & Code-Navigation MCP Opsional (`team-lead`, `code-explorer`, `qa-auditor`, `pr-fixer`, `dotnet-backend`, `frontend-mobile`):** Peta struktur kode intra-repo untuk task `Lane 2/3`. `code-explorer` membaca `GRAPH_REPORT.md` / melaporkan `Graphify: NOT_FOUND` + `MCP Fit` jika belum ada, sehingga `team-lead` menawarkan perintah setup & anti-stale siap salin (`pip install graphifyy`, `/graphify .`, `/graphify . --watch`, `/graphify . --update`, dan `graphify hook install`), sementara `templates/.antigravityignore` mengabaikan artefak berat (`graph.json`, `*.html`, `cache/`). MCP opsional `jCodeMunch`, `tokensave`, dan `Serena` otomatis *Silent Skip* jika tidak aktif, repo `< 30` file, atau file `< 200` baris.
 - **Modular Installer (Core + 3 Add-ons + OS/Env Preflight Check):** Otomatis mengecek OS & tool terpasang (mis. otomatis skip `semgrep` di Windows, cek `node` untuk guardrails), migrasi otomatis folder lama `config/skills/`, serta menyimpan pilihan Add-on di `~/.gemini/.addons.json` untuk `update` & `verify`.
 - **Token-Efficient English Prompts + Personal Profile Ramping (`GEMINI.md`):** Seluruh `agents/*.md`, `plugins/antigravity-sdlc/skills/*/SKILL.md`, dan `ENGINEERING_RULES.md` ditulis dalam Bahasa Inggris ringkas, sementara `GEMINI.md` tetap ringan (hanya Tech Stack, bahasa balasan `-ResponseLanguage`/`--response-language`, dan Tone pribadi Anda).
 
@@ -111,7 +111,7 @@ antigravity-custom-agents/
 │   ├── AGENTS.md               # Template instruksi & konvensi proyek
 │   └── GEMINI.md               # Template Personal Developer Profile (dipasang ke ~/.gemini/)
 ├── CHEATSHEET.md / .id.md      # Contoh prompt nyata (English & Bahasa Indonesia)
-├── mcp_config.example.json     # Contoh konfigurasi MCP (context7, fetch, sqlite, central_memory)
+├── mcp_config.example.json     # Contoh konfigurasi MCP (context7, central_memory, jcodemunch, tokensave, serena)
 ├── install.ps1                 # Modular Installer Windows (Core + Add-ons + Env Check)
 ├── install.sh                  # Modular Installer Linux / macOS (Core + Add-ons + Env Check)
 ├── verify.ps1 / verify.sh      # Health-check Core & Add-ons terpasang
@@ -305,7 +305,20 @@ bash uninstall.sh
 - **Template Proyek Tim (`templates/`):**
   - Salin `templates/.antigravityignore` ke root proyek tim sebagai `.antigravityignore` agar folder build (`bin/`, `obj/`, `node_modules/`, `.svelte-kit/`, `*.db-wal`, dll.) tidak memakan kuota token.
   - Salin `templates/AGENTS.md` ke root proyek tim sebagai `AGENTS.md` lalu sesuaikan placeholder Tech Stack dan perintah build/test.
-- **Konfigurasi MCP (`mcp_config.example.json`):** Referensi konfigurasi MCP server (`context7`, `fetch`, `sqlite`, `central_memory`, `central_memory_local`) untuk digabungkan ke `~/.gemini/antigravity/mcp_config.json`.
+- **Konfigurasi MCP (`mcp_config.example.json`):** Referensi konfigurasi MCP server (`context7`, `fetch`, `sqlite`, `central_memory`, `central_memory_local`, plus MCP code-navigation opsional `jcodemunch`, `tokensave`, `serena`) untuk digabungkan ke `~/.gemini/antigravity/mcp_config.json`.
+
+### Matriks Code-Navigation MCP Opsional (100% Opsional, Tanpa Setup Wajib)
+
+Seluruh MCP navigasi kode memakai **Silent Skip** bila tidak ada di `<mcp_servers>`, pada repo kecil (`< 30` file sumber), atau file kecil (`< 200` baris), di mana `rg` + `read_file` bertarget lebih cepat:
+
+| Tool | Agent Terkait | Kegunaan Utama | Catatan Stack & Wajib Fallback `rg` |
+| :--- | :--- | :--- | :--- |
+| **`Graphify`** | `code-explorer`, `qa-auditor` *(ringkasan via `team-lead`)* | Peta arsitektur & god-node repo (`Lane 2/3`) | Jaga agar tidak stale via `graphify hook install` (`post-commit`), `/graphify . --watch`, atau `/graphify . --update`. Artefak mentah diabaikan lewat `.antigravityignore`. |
+| **`jCodeMunch`** | `code-explorer`, `pr-fixer` | Slicing simbol AST presisi (file `>= 200` baris) | Otomatis skip pada repo `< 30` file atau file `< 200` baris; fallback `rg` untuk file partial-AST. |
+| **`tokensave`** | `qa-auditor`, `pr-fixer` | Analisis dampak diff/caller & sweep sibling/boundary | Otomatis skip pada repo `< 30` file; fallback `rg` untuk edge implisit. |
+| **`Serena`** | `dotnet-backend`, `frontend-mobile` *(opt-in)* | Refactor simbol C# `.NET 6–11` skala besar | Gunakan **filter `.slnf` backend** (hindari full MAUI `.sln`); otomatis skip pada repo `< 30` file, `webforms-legacy`, `db-engineer`, `ui-prototyper`, dan `devops-release`. |
+
+> **Wajib Fallback Blind-Spot:** Setiap agent selalu fallback ke `rg` + `read_file` untuk **CQRS `IMediator.Send(...)`**, **binding DI interface**, **legacy WebForms** (`.aspx` ↔ `.aspx.cs` / `.designer.cs`), dan **.NET MAUI Hybrid Blazor** markup `.razor` / `@code { ... }` / `@bind` / `EventCallback` (sementara `.cs` / `.razor.cs` / Services tetap bisa memakai navigasi simbol).
 
 ---
 

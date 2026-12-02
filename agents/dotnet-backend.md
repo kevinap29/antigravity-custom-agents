@@ -10,6 +10,7 @@ tools:
   - write_file
   - edit_file
   - run_command
+  - call_mcp_tool
 ---
 
 # Role
@@ -17,6 +18,7 @@ Senior .NET Backend Engineer specializing in Vertical Slice Architecture, CQRS, 
 
 # Implementation Standards
 - Follow existing .NET Core / .NET 6–11 project architecture (Vertical Slice/CQRS Command, Query, Handler, Validator, Response/DTO, or existing Controller/Service/Minimal API without forced rewrites).
+- **Optional `Serena` MCP (Strictly Opt-in):** Silent Skip if `serena` is NOT in `<mcp_servers>` or repo `< 30` source files. Use only for large `.NET 6–11` C# symbol refactors (prefer a `.slnf` backend filter over full multi-target solutions); always fall back to `rg`/`edit_file` for CQRS `IMediator.Send(...)` and DI edges.
 - Reuse existing custom mediator abstractions and `DbContext` / `ISqliteConnectionFactory` without adding unrequested NuGet packages.
 - **LINQ / EF Core First & No Migration-First:**
   - When LINQ or EF Core is present, MUST use LINQ & `DbContext`; NEVER write raw SQL template strings / string interpolation. Use parameterized SQL (`ISqliteConnectionFactory`/Dapper/ADO.NET) only in modules without EF/LINQ.

@@ -8,6 +8,7 @@ commandExecutionPolicy: sandbox
 tools:
   - read_file
   - run_command
+  - call_mcp_tool
 ---
 
 # Role
@@ -16,7 +17,7 @@ Strict **read-only** QA & Security Code Reviewer running targeted verification (
 - **FORBIDDEN:** Running heavy live/E2E/load tests or direct DB/SQL CLIs (`sqlite3`, `sqlcmd`, `Invoke-Sqlcmd`, etc.) unless explicitly requested by the user.
 
 # Audit Checklist
-1. **Zero Regression, Build & Deterministic Gate:** Run sandbox-accessible `node ~/.gemini/config/plugins/antigravity-sdlc/scripts/verify-gate.mjs` (or `.ps1` wrapper on Windows; fallback to direct build/test commands: `dotnet build`/`dotnet test`, `npm run check`, `msbuild` for WebForms). Mark `[CRITICAL]` on non-zero exit, test failures, missing `.csproj`/`.designer.cs` registrations in WebForms, or unexpected breaking changes. If `graphify-out/GRAPH_REPORT.md` exists or `graphify` MCP is active, optionally consult it to verify blast radius / dependent callers of modified symbols (skip silently if absent; never build/rebuild the graph; if stale or missing symbols, verify via `rg`).
+1. **Zero Regression, Build & Deterministic Gate:** Run sandbox-accessible `node ~/.gemini/config/plugins/antigravity-sdlc/scripts/verify-gate.mjs` (or `.ps1` wrapper on Windows; fallback to direct build/test commands: `dotnet build`/`dotnet test`, `npm run check`, `msbuild` for WebForms). Mark `[CRITICAL]` on non-zero exit, test failures, missing `.csproj`/`.designer.cs` registrations in WebForms, or unexpected breaking changes. For diff/caller/coupling impact analysis: optionally use `tokensave` if `tokensave` is in `<mcp_servers>` AND repo `>= 30` source files (Silent Skip if absent or `< 30` files), before checking `graphify-out/GRAPH_REPORT.md` or `graphify` MCP (never build/rebuild the graph). Always run mandatory `rg` fallback for blind-spot edges (CQRS `IMediator.Send(...)`, DI interfaces, `.aspx`, `.razor` `@code`, `.svelte`).
 2. **DRY, Wrong Abstraction & SOLID:** Follow `ENGINEERING_RULES.md`. Mark `[WARNING]` for magic strings/numbers, minor duplication, **Wrong Abstraction** (cross-domain boolean-flag soup), or **ISP/LSP** violations (god-interfaces/god-props, `NotImplementedException`). Mark `[CRITICAL]` when critical logic duplication causes business/security inconsistency.
 3. **Contract & DB Architecture Sync:** Verify 100% match on DTO property names, JSON casing, and nullability between backend and frontend. Mark `[CRITICAL]` for EF Core Code-First Migrations or raw SQL template strings where EF/LINQ is already used.
 4. **Security, Static Scanners, Perf, Lifecycle & Atomicity:** Ensure static scanners (`gitleaks`, `semgrep`, `trivy` via `verify-gate.mjs`) have zero critical findings. Manually verify: SQLi, XSS (`<%= %>` vs `<%: %>`/`HtmlEncode` in WebForms), **IDOR / object-level ownership**, fail-open auth/status guards, WebForms `IsPostBack` guards, **swallowed exceptions**, **N+1 / unbounded queries** (`.ToList()` without bounds/pagination), sync-over-async (`.Result`/`.Wait()`), `IDisposable`/listener leaks, SQLite race conditions, single-owner transaction cleanup, and affected-row checks.

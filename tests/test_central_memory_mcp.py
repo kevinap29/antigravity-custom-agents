@@ -715,12 +715,77 @@ class RuleConsistencyTests(unittest.TestCase):
         tools_match = re.search(r"(?ms)^tools:\s*\r?\n((?:\s+-\s+.+\r?\n?)+)", fm)
         self.assertIsNotNone(tools_match, "Missing tools list in code-explorer.md frontmatter")
         tools = re.findall(r"^\s+-\s+(\S+)", tools_match.group(1), flags=re.MULTILINE)
-        self.assertEqual(tools, ["read_file", "run_command"])
+        self.assertEqual(tools, ["read_file", "run_command", "call_mcp_tool"])
         self.assertNotIn("write_file", tools)
         self.assertNotIn("edit_file", tools)
 
         self.assertIn("Graphify:", text)
         self.assertIn("NOT_FOUND", text)
+        self.assertIn("MCP Fit:", text)
+
+    def _parse_agent_tools(self, agent_name: str) -> list[str]:
+        agent_path = REPO_ROOT / "agents" / agent_name
+        fm = self._parse_frontmatter(agent_path)
+        tools_match = re.search(r"(?ms)^tools:\s*\r?\n((?:\s+-\s+.+\r?\n?)+)", fm)
+        self.assertIsNotNone(tools_match, f"Missing tools list in {agent_name} frontmatter")
+        return re.findall(r"^\s+-\s+(\S+)", tools_match.group(1), flags=re.MULTILINE)
+
+    def test_code_nav_mcp_allowlist_and_read_only_boundaries(self) -> None:
+        # qa-auditor must have call_mcp_tool while remaining strictly read-only
+        qa_tools = self._parse_agent_tools("qa-auditor.md")
+        self.assertEqual(qa_tools, ["read_file", "run_command", "call_mcp_tool"])
+        self.assertNotIn("write_file", qa_tools)
+        self.assertNotIn("edit_file", qa_tools)
+
+        # Implementor/fixer agents allowed to use call_mcp_tool
+        for agent_name in ("pr-fixer.md", "dotnet-backend.md", "frontend-mobile.md"):
+            with self.subTest(included=agent_name):
+                self.assertIn("call_mcp_tool", self._parse_agent_tools(agent_name))
+
+        # Excluded agents must NOT have call_mcp_tool
+        for agent_name in (
+            "webforms-legacy.md",
+            "db-engineer.md",
+            "ui-prototyper.md",
+            "devops-release.md",
+        ):
+            with self.subTest(excluded=agent_name):
+                self.assertNotIn("call_mcp_tool", self._parse_agent_tools(agent_name))
+
+    def test_code_nav_thresholds_and_anti_stale_graphify_prompts(self) -> None:
+        team_lead_text = (REPO_ROOT / "agents" / "team-lead.md").read_text(encoding="utf-8")
+        self.assertIn("graphify hook install", team_lead_text)
+        self.assertIn("/graphify . --watch", team_lead_text)
+        self.assertIn("/graphify . --update", team_lead_text)
+        self.assertIn("MCP Fit", team_lead_text)
+
+        explorer_text = (REPO_ROOT / "agents" / "code-explorer.md").read_text(encoding="utf-8")
+        self.assertIn("< 30", explorer_text)
+        self.assertIn("< 200", explorer_text)
+
+        qa_text = (REPO_ROOT / "agents" / "qa-auditor.md").read_text(encoding="utf-8")
+        self.assertIn("tokensave", qa_text)
+        self.assertIn("< 30", qa_text)
+
+        pr_fixer_text = (REPO_ROOT / "agents" / "pr-fixer.md").read_text(encoding="utf-8")
+        self.assertIn("< 30", pr_fixer_text)
+        self.assertIn(">= 200", pr_fixer_text)
+
+        for agent_name in ("dotnet-backend.md", "frontend-mobile.md"):
+            with self.subTest(agent=agent_name):
+                text = (REPO_ROOT / "agents" / agent_name).read_text(encoding="utf-8")
+                self.assertIn("< 30", text)
+                self.assertIn(".slnf", text)
+
+    def test_mcp_config_example_valid_json_with_optional_code_nav_servers(self) -> None:
+        config_path = REPO_ROOT / "mcp_config.example.json"
+        data = json.loads(config_path.read_text(encoding="utf-8"))
+        servers = data.get("mcpServers", {})
+        for name in ("context7", "central_memory", "jcodemunch", "tokensave", "serena"):
+            with self.subTest(server=name):
+                self.assertIn(name, servers)
+                self.assertIn("command", servers[name])
+                self.assertIsInstance(servers[name]["args"], list)
 
     def test_installer_verifier_and_uninstaller_agent_lists_match_repo(self) -> None:
         expected_files = sorted(p.name for p in (REPO_ROOT / "agents").glob("*.md"))
