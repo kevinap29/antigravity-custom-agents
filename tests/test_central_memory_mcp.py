@@ -710,12 +710,13 @@ class RuleConsistencyTests(unittest.TestCase):
 
         self.assertRegex(fm, r"(?m)^mainAgent:\s*false\s*$")
         self.assertRegex(fm, r"(?m)^subagent:\s*true\s*$")
+        self.assertRegex(fm, r"(?m)^inheritMcp:\s*true\s*$")
         self.assertRegex(fm, r"(?m)^model:\s*flash\s*$")
 
         tools_match = re.search(r"(?ms)^tools:\s*\r?\n((?:\s+-\s+.+\r?\n?)+)", fm)
         self.assertIsNotNone(tools_match, "Missing tools list in code-explorer.md frontmatter")
         tools = re.findall(r"^\s+-\s+(\S+)", tools_match.group(1), flags=re.MULTILINE)
-        self.assertEqual(tools, ["read_file", "run_command", "call_mcp_tool"])
+        self.assertEqual(tools, ["read_file", "run_command"])
         self.assertNotIn("write_file", tools)
         self.assertNotIn("edit_file", tools)
 
@@ -731,18 +732,26 @@ class RuleConsistencyTests(unittest.TestCase):
         return re.findall(r"^\s+-\s+(\S+)", tools_match.group(1), flags=re.MULTILINE)
 
     def test_code_nav_mcp_allowlist_and_read_only_boundaries(self) -> None:
-        # qa-auditor must have call_mcp_tool while remaining strictly read-only
+        # No agent may declare call_mcp_tool in frontmatter tools: (executor rejects unknown static tool)
+        for agent_path in sorted((REPO_ROOT / "agents").glob("*.md")):
+            with self.subTest(no_static_call_mcp_tool=agent_path.name):
+                self.assertNotIn("call_mcp_tool", self._parse_agent_tools(agent_path.name))
+
+        # qa-auditor must inherit MCP while remaining strictly read-only
+        qa_fm = self._parse_frontmatter(REPO_ROOT / "agents" / "qa-auditor.md")
+        self.assertRegex(qa_fm, r"(?m)^inheritMcp:\s*true\s*$")
         qa_tools = self._parse_agent_tools("qa-auditor.md")
-        self.assertEqual(qa_tools, ["read_file", "run_command", "call_mcp_tool"])
+        self.assertEqual(qa_tools, ["read_file", "run_command"])
         self.assertNotIn("write_file", qa_tools)
         self.assertNotIn("edit_file", qa_tools)
 
-        # Implementor/fixer agents allowed to use call_mcp_tool
-        for agent_name in ("pr-fixer.md", "dotnet-backend.md", "frontend-mobile.md"):
+        # Agents allowed to inherit MCP servers via inheritMcp: true
+        for agent_name in ("code-explorer.md", "pr-fixer.md", "dotnet-backend.md", "frontend-mobile.md"):
             with self.subTest(included=agent_name):
-                self.assertIn("call_mcp_tool", self._parse_agent_tools(agent_name))
+                fm = self._parse_frontmatter(REPO_ROOT / "agents" / agent_name)
+                self.assertRegex(fm, r"(?m)^inheritMcp:\s*true\s*$")
 
-        # Excluded agents must NOT have call_mcp_tool
+        # Excluded agents must NOT inherit MCP
         for agent_name in (
             "webforms-legacy.md",
             "db-engineer.md",
@@ -750,7 +759,8 @@ class RuleConsistencyTests(unittest.TestCase):
             "devops-release.md",
         ):
             with self.subTest(excluded=agent_name):
-                self.assertNotIn("call_mcp_tool", self._parse_agent_tools(agent_name))
+                fm = self._parse_frontmatter(REPO_ROOT / "agents" / agent_name)
+                self.assertNotRegex(fm, r"(?m)^inheritMcp:\s*true\s*$")
 
     def test_code_nav_thresholds_and_anti_stale_graphify_prompts(self) -> None:
         team_lead_text = (REPO_ROOT / "agents" / "team-lead.md").read_text(encoding="utf-8")

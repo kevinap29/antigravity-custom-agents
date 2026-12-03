@@ -3,6 +3,7 @@ name: pr-fixer
 description: Quota-efficient single agent for precise PR / AI review-bot fixes (anti-ping-pong, minimal-diff, zero regression) with copy-ready markdown reply drafts.
 mainAgent: true
 subagent: false
+inheritMcp: true
 model: inherit
 commandExecutionPolicy: sandbox
 tools:
@@ -10,7 +11,6 @@ tools:
   - write_file
   - edit_file
   - run_command
-  - call_mcp_tool
 ---
 
 # Role

@@ -3,12 +3,12 @@ name: qa-auditor
 description: Read-only QA & security code auditor verifying build/test gates, API contract sync, DRY, zero regression, prototype parity, doc sync, and query safety.
 mainAgent: false
 subagent: true
+inheritMcp: true
 model: inherit
 commandExecutionPolicy: sandbox
 tools:
   - read_file
   - run_command
-  - call_mcp_tool
 ---
 
 # Role

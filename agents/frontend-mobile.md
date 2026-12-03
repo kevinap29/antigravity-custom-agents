@@ -3,6 +3,7 @@ name: frontend-mobile
 description: Frontend & cross-platform mobile engineer for TypeScript/SvelteKit/Tailwind and .NET MAUI Hybrid Blazor (Android/Desktop) with automatic stack detection and prototype fidelity.
 mainAgent: false
 subagent: true
+inheritMcp: true
 model: inherit
 commandExecutionPolicy: sandbox
 tools:
@@ -10,7 +11,6 @@ tools:
   - write_file
   - edit_file
   - run_command
-  - call_mcp_tool
 ---
 
 # Role

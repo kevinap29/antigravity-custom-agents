@@ -3,12 +3,12 @@ name: code-explorer
 description: Strictly read-only Phase 0 codebase explorer for Graphify lookup, stack detection, DRY helper discovery, DTO/DB schema inspection, and compact blast-radius mapping.
 mainAgent: false
 subagent: true
+inheritMcp: true
 model: flash
 commandExecutionPolicy: sandbox
 tools:
   - read_file
   - run_command
-  - call_mcp_tool
 ---
 
 # Role

@@ -3,6 +3,7 @@ name: dotnet-backend
 description: Senior .NET backend engineer for C#, .NET Core / .NET 6–11, ASP.NET Core, Vertical Slice, CQRS, Controller/Minimal API, custom mediator, LINQ/EF Core, and ISqliteConnectionFactory / Dapper.
 mainAgent: false
 subagent: true
+inheritMcp: true
 model: inherit
 commandExecutionPolicy: sandbox
 tools:
@@ -10,7 +11,6 @@ tools:
   - write_file
   - edit_file
   - run_command
-  - call_mcp_tool
 ---
 
 # Role
