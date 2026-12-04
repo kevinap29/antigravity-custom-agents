@@ -71,6 +71,7 @@ $expectedSdlcFiles = @(
     "hooks.json",
     "hooks\sdlc-guardrails.mjs",
     "rules\ENGINEERING_RULES.md",
+    "rules\TEAM_LEAD_OPTIONAL_GATES.md",
     "scripts\verify-gate.mjs",
     "scripts\verify-gate.ps1",
     "skills\dotnet-webforms-patterns\SKILL.md",

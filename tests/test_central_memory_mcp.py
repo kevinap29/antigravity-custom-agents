@@ -110,12 +110,16 @@ class CentralMemoryMcpTests(unittest.TestCase):
         get_rules = _unwrap_tool(central_memory_mcp.memory_get_rules)
 
         with tempfile.TemporaryDirectory() as tmp:
-            mem_dir = Path(tmp)
+            hub_dir = Path(tmp)
+            mem_dir = hub_dir / "memory"
+            mem_dir.mkdir(parents=True, exist_ok=True)
             (mem_dir / "GLOBAL_RULES.md").write_text("# Global\nrule-1", encoding="utf-8")
             (mem_dir / "ARCHITECTURE_NOTES.md").write_text("# Arch\nnote-1", encoding="utf-8")
 
-            with mock.patch.object(central_memory_mcp, "MEMORY_DIR", mem_dir), mock.patch.object(
-                central_memory_mcp, "AGENT_ROLE", "antigravity"
+            with (
+                mock.patch.object(central_memory_mcp, "HUB_DIR", hub_dir),
+                mock.patch.object(central_memory_mcp, "MEMORY_DIR", mem_dir),
+                mock.patch.object(central_memory_mcp, "AGENT_ROLE", "antigravity"),
             ):
                 res_global = get_rules("global")
                 self.assertEqual(res_global["role"], "antigravity")
@@ -138,6 +142,38 @@ class CentralMemoryMcpTests(unittest.TestCase):
                 res_missing = get_rules("all")
                 self.assertEqual(res_missing["rules"]["global"], "# Global\nrule-1")
                 self.assertEqual(res_missing["rules"]["architecture"], "")
+
+    def test_memory_get_rules_prefers_engineering_rules_over_global_rules(self) -> None:
+        get_rules = _unwrap_tool(central_memory_mcp.memory_get_rules)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            hub_dir = Path(tmp)
+            mem_dir = hub_dir / "memory"
+            rules_dir = hub_dir / "config" / "plugins" / "antigravity-sdlc" / "rules"
+            mem_dir.mkdir(parents=True, exist_ok=True)
+            rules_dir.mkdir(parents=True, exist_ok=True)
+
+            (mem_dir / "GLOBAL_RULES.md").write_text("# Stub\nfallback-rule", encoding="utf-8")
+            eng_file = rules_dir / "ENGINEERING_RULES.md"
+            eng_file.write_text("# Canonical\nprimary-rule", encoding="utf-8")
+
+            with (
+                mock.patch.object(central_memory_mcp, "HUB_DIR", hub_dir),
+                mock.patch.object(central_memory_mcp, "MEMORY_DIR", mem_dir),
+                mock.patch.object(central_memory_mcp, "AGENT_ROLE", "antigravity"),
+            ):
+                res_primary = get_rules("global")
+                self.assertEqual(res_primary["rules"], {"global": "# Canonical\nprimary-rule"})
+
+                # Empty canonical file falls back to GLOBAL_RULES.md
+                eng_file.write_text("   \n", encoding="utf-8")
+                res_empty_fallback = get_rules("global")
+                self.assertEqual(res_empty_fallback["rules"], {"global": "# Stub\nfallback-rule"})
+
+                # Absent canonical file falls back to GLOBAL_RULES.md
+                eng_file.unlink()
+                res_missing_fallback = get_rules("global")
+                self.assertEqual(res_missing_fallback["rules"], {"global": "# Stub\nfallback-rule"})
 
     def test_blueprint_fingerprint_ignores_non_structural_edits_and_detects_manifest_or_dir_changes(
         self,
@@ -560,25 +596,37 @@ class CentralMemoryMcpTests(unittest.TestCase):
 
 
 class RuleConsistencyTests(unittest.TestCase):
-    def test_global_rules_and_engineering_rules_stay_in_sync(self) -> None:
+    def test_engineering_rules_is_single_source_of_truth(self) -> None:
         global_rules_path = REPO_ROOT / "memory" / "GLOBAL_RULES.md"
         eng_rules_path = REPO_ROOT / "plugins" / "antigravity-sdlc" / "rules" / "ENGINEERING_RULES.md"
+        arch_notes_path = REPO_ROOT / "memory" / "ARCHITECTURE_NOTES.md"
 
         global_text = global_rules_path.read_text(encoding="utf-8")
         eng_text = eng_rules_path.read_text(encoding="utf-8")
+        arch_text = arch_notes_path.read_text(encoding="utf-8")
 
-        for label, text in (("GLOBAL_RULES.md", global_text), ("ENGINEERING_RULES.md", eng_text)):
-            with self.subTest(file=label):
-                lower = text.lower()
-                self.assertIn("> 15", text)
-                self.assertTrue("8–15" in text or "8-15" in text)
-                self.assertIn("<= 7", text)
-                self.assertIn("debounced", lower)
-                self.assertIn("searchable", lower)
-                self.assertIn("db-first", lower)
-                self.assertIn("LINQ/EF", text)
-                self.assertIn("git commit", lower)
-                self.assertIn("git clean -fd", lower)
+        eng_lower = eng_text.lower()
+        self.assertIn("Testing & Safety", eng_text)
+        self.assertIn("> 15", eng_text)
+        self.assertTrue("8–15" in eng_text or "8-15" in eng_text)
+        self.assertIn("<= 7", eng_text)
+        self.assertIn("debounced", eng_lower)
+        self.assertIn("searchable", eng_lower)
+        self.assertIn("db-first", eng_lower)
+        self.assertIn("LINQ/EF", eng_text)
+        self.assertIn("git commit", eng_lower)
+        self.assertIn("git clean -fd", eng_lower)
+
+        # memory/GLOBAL_RULES.md must be a concise pointer stub without duplicating thresholds
+        self.assertIn("ENGINEERING_RULES.md", global_text)
+        self.assertNotIn("> 15", global_text)
+        self.assertNotIn("8–15", global_text)
+        self.assertNotIn("8-15", global_text)
+        self.assertNotIn("<= 7", global_text)
+
+        # memory/ARCHITECTURE_NOTES.md documents structural staleness policy
+        self.assertIn("blueprint_fingerprint", arch_text)
+        self.assertIn("stale", arch_text.lower())
 
     def test_qa_auditor_dropdown_thresholds(self) -> None:
         qa_path = REPO_ROOT / "agents" / "qa-auditor.md"
@@ -587,6 +635,20 @@ class RuleConsistencyTests(unittest.TestCase):
         self.assertIn("> 15", qa_text)
         self.assertIn("[WARNING]", qa_text)
         self.assertTrue("8–15" in qa_text or "8-15" in qa_text)
+
+    def test_per_repo_opt_out_documented_in_rules_and_qa_auditor(self) -> None:
+        eng_rules_text = (
+            REPO_ROOT / "plugins" / "antigravity-sdlc" / "rules" / "ENGINEERING_RULES.md"
+        ).read_text(encoding="utf-8")
+        qa_text = (REPO_ROOT / "agents" / "qa-auditor.md").read_text(encoding="utf-8")
+
+        for token in (".antigravity-sdlc.json", "allowEfMigrations", "allowDirectDbCli", "dropdownPolicy"):
+            with self.subTest(file="ENGINEERING_RULES.md", token=token):
+                self.assertIn(token, eng_rules_text)
+
+        for token in (".antigravity-sdlc.json", "allowEfMigrations", "dropdownPolicy"):
+            with self.subTest(file="qa-auditor.md", token=token):
+                self.assertIn(token, qa_text)
 
     def test_readme_docs_and_plugin_version_in_sync(self) -> None:
         plugin_json = json.loads(
@@ -700,8 +762,7 @@ class RuleConsistencyTests(unittest.TestCase):
         self.assertIn("30-70", team_lead_text)
         self.assertIn("50-50", team_lead_text)
         self.assertIn("Ratio Sanity-Check", team_lead_text)
-        self.assertIn("pip install graphifyy", team_lead_text)
-        self.assertIn("/graphify .", team_lead_text)
+        self.assertIn("TEAM_LEAD_OPTIONAL_GATES.md", team_lead_text)
 
     def test_code_explorer_is_strictly_read_only_and_graphify_aware(self) -> None:
         explorer_path = REPO_ROOT / "agents" / "code-explorer.md"
@@ -814,10 +875,26 @@ class RuleConsistencyTests(unittest.TestCase):
 
     def test_code_nav_thresholds_and_anti_stale_graphify_prompts(self) -> None:
         team_lead_text = (REPO_ROOT / "agents" / "team-lead.md").read_text(encoding="utf-8")
-        self.assertIn("graphify hook install", team_lead_text)
-        self.assertIn("/graphify . --watch", team_lead_text)
-        self.assertIn("/graphify . --update", team_lead_text)
-        self.assertIn("MCP Fit", team_lead_text)
+        self.assertIn("TEAM_LEAD_OPTIONAL_GATES.md", team_lead_text)
+
+        optional_gates_path = (
+            REPO_ROOT / "plugins" / "antigravity-sdlc" / "rules" / "TEAM_LEAD_OPTIONAL_GATES.md"
+        )
+        self.assertTrue(optional_gates_path.is_file(), "TEAM_LEAD_OPTIONAL_GATES.md must exist")
+        optional_gates_text = optional_gates_path.read_text(encoding="utf-8")
+        for token in (
+            "pip install graphifyy",
+            "/graphify .",
+            "/graphify . --watch",
+            "/graphify . --update",
+            "graphify hook install",
+            "MCP Fit",
+            "memory_search",
+            "memory_store",
+            "memory_forget",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, optional_gates_text)
 
         explorer_text = (REPO_ROOT / "agents" / "code-explorer.md").read_text(encoding="utf-8")
         self.assertIn("< 30", explorer_text)

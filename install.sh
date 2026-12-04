@@ -454,6 +454,9 @@ if [[ "${enable_memory}" == "true" ]]; then
     cp -f "${SOURCE_MCP}/central_memory_mcp.py" "${TARGET_MCP}/central_memory_mcp.py"
     cp -f "${SOURCE_MCP}/requirements.txt" "${TARGET_MCP}/requirements.txt"
     cp -f "${SOURCE_MEMORY}"/*.md "${TARGET_MEMORY}/"
+    if [[ -f "${SOURCE_PLUGINS_SDLC}/rules/ENGINEERING_RULES.md" ]]; then
+      cp -f "${SOURCE_PLUGINS_SDLC}/rules/ENGINEERING_RULES.md" "${TARGET_MEMORY}/GLOBAL_RULES.md"
+    fi
     echo -e "  ${GREEN}$(t "install_addonb_files_copied" "${TARGET_MCP}" "${TARGET_MEMORY}")${NC}"
 
     case "${resolved_qdrant_mode}" in

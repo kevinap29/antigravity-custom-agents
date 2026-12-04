@@ -41,7 +41,7 @@ chmod +x install.sh && ./install.sh
 - **Modular `antigravity-sdlc` Plugin (`plugins/antigravity-sdlc/`):**
   - **Bundled 3 Domain Skills (`skills/`):** Reusable patterns (WebForms, SvelteKit/MAUI, Portainer/Harbor) packaged cleanly inside the plugin.
   - **Auto-Updated Engineering Rules (`rules/ENGINEERING_RULES.md`):** Static rules (DB-first, Git branching, Searchable Dropdown, DRY/KISS, Zero Regression, Doc Sync, PowerShell & RTK) live in the plugin so `update` refreshes them cleanly without overwriting your personal `GEMINI.md`.
-  - **Deterministic `PreToolUse` Guardrails (`hooks/sdlc-guardrails.mjs`):** Zero-dependency Node.js hook that blocks `git push` to `main`/`master`/`develop`, direct DB CLIs (`sqlcmd`, `sqlite3`, `psql`, `mysql`), and EF Core Code-First migrations (`dotnet ef migrations` / `dotnet ef database update`). Auto-disables safely if `node` is not installed.
+  - **Deterministic `PreToolUse` Guardrails (`hooks/sdlc-guardrails.mjs`):** Zero-dependency Node.js hook that blocks `git push` to `main`/`master`/`develop`, direct DB CLIs (`sqlcmd`, `sqlite3`, `psql`, `mysql`), and EF Core Code-First migrations (`dotnet ef migrations` / `dotnet ef database update`), with optional fail-closed per-repo opt-out via `.antigravity-sdlc.json` or `AGENTS.md` (git/destructive safety remains non-overridable). Auto-disables safely if `node` is not installed.
 - **Independent RTK Plugin (`plugins/rtk/`):** Standalone 3rd-party token optimizer hook (`rtk hook antigravity`) kept separate so it can be toggled or updated independently.
 - **SDLC v1.5+ Architecture (`team-lead`, `code-explorer`, `ui-prototyper`, `frontend-mobile`, `qa-auditor`):**
   - **5-Lane Complexity Matrix & Delegation Ratio Profiles (`30-70` / `50-50`):** `Lane 0 (docs)` & `Lane 1A (micro < 30 lines)` default to `Direct (100-0)` (skip plan & explorer), `Lane 1B (small <= 100 lines, no DB/DTO/Auth)` defaults to `50-50` (`Model: inherit` + `verify-gate.mjs`), and `Lane 2/3 (standard/complex)` defaults to `30-70` (offloads Phase 0 discovery to read-only `code-explorer` on `Model: flash` so `team-lead` context stays thin). Supports explicit `rasio 30-70` / `rasio 50-50` flags with a built-in **Ratio Sanity-Check & Pushback Gate** that rejects irrational ratios.
@@ -78,7 +78,8 @@ antigravity-custom-agents/
 │   │   ├── hooks/
 │   │   │   └── sdlc-guardrails.mjs # Node.js guardrail (protected branches, DB CLI, EF migrations)
 │   │   ├── rules/
-│   │   │   └── ENGINEERING_RULES.md # Static engineering guardrails (auto-updated)
+│   │   │   ├── ENGINEERING_RULES.md # Static engineering guardrails (auto-updated)
+│   │   │   └── TEAM_LEAD_OPTIONAL_GATES.md # On-demand Graphify, MCP Fit & Central Memory gates
 │   │   ├── scripts/
 │   │   │   ├── verify-gate.mjs # Cross-platform deterministic build/test + security gate
 │   │   │   └── verify-gate.ps1 # Backward-compatible PowerShell wrapper for verify-gate.mjs
@@ -231,6 +232,13 @@ winget install AquaSecurity.Trivy
    - **`Local` (Embedded, no VPS):** use `central_memory_local` (set `QDRANT_LOCAL_PATH` to `<USER_HOME>/.gemini/memory/qdrant_local`, no `QDRANT_URL`/`QDRANT_API_KEY`).
    - **`Localhost` (Native Server):** use `central_memory` with `QDRANT_URL=http://127.0.0.1:6333` (start `~/.gemini/bin/qdrant(.exe) --config-path ~/.gemini/bin/qdrant-config.yaml`).
    - **`Remote` (VPS):** use `central_memory` and replace `<USER_HOME>`, `<QDRANT_URL>`, and `<QDRANT_API_KEY>`.
+3. **Single Source of Truth for Rules:** `plugins/antigravity-sdlc/rules/ENGINEERING_RULES.md` is the canonical engineering ruleset; `central_memory_mcp.py` (`memory_get_rules`) reads it first, and installing Add-on B automatically syncs it into `~/.gemini/memory/GLOBAL_RULES.md` for external readers.
+
+#### Central Memory Operations, Troubleshooting & Smoke Test
+- **Schema Cache & Session Snapshot:** Antigravity caches MCP tool schemas at `~/.gemini/antigravity/mcp/central_memory/*.json` and freezes `<mcp_servers>` per chat session. After editing `mcp_config.json`, starting Qdrant, or opening the SSH tunnel, **restart Antigravity or open a new chat session** so schemas and server connectivity refresh.
+- **Phase 0 Lookup & Phase 5 Sync:** In multi-file tasks, `team-lead` runs `memory_search` in Phase 0 (inspecting `blueprint_fingerprint` and `stale: false` to avoid re-scanning unchanged repos) and persists updated decisions or removes obsolete entries via `memory_store` / `memory_forget` in Phase 5.
+- **Quick Smoke Test:** In a fresh chat session, run:
+  > *"Call `central_memory.memory_search` with `query="architecture"` and `limit=3`, then summarize the returned `blueprint_fingerprint` and `stale` status."*
 
 ### 3. Auto-Start SSH Tunnel via Windows Task Scheduler (Office / Restricted Network)
 1. Set user environment variables (one-time):
@@ -302,6 +310,15 @@ bash uninstall.sh
 - **Team Project Templates (`templates/`):**
   - Copy `templates/.antigravityignore` to your project root as `.antigravityignore` to keep build folders (`bin/`, `obj/`, `node_modules/`, `.svelte-kit/`, `*.db-wal`, etc.) out of context.
   - Copy `templates/AGENTS.md` to your project root as `AGENTS.md` and fill in your stack and build/test commands.
+- **Per-Repo Guardrail Opt-Out (Third-Party / Client Repos):** By default, strict DB-first and searchable-dropdown rules apply everywhere. For third-party repos that intentionally use EF Core migrations, specific DB CLIs, or native `<select>` elements, add `.antigravity-sdlc.json` at the repo root (or an inline `<!-- antigravity-sdlc: allowEfMigrations=true, dropdownPolicy=off -->` marker in `AGENTS.md`):
+  ```json
+  {
+    "allowEfMigrations": true,
+    "allowDirectDbCli": ["sqlite3"],
+    "dropdownPolicy": "relaxed"
+  }
+  ```
+  `allowDirectDbCli` accepts `boolean` or an array of lowercase CLI names (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` accepts `"strict" | "relaxed" | "off"`. Env overrides `SDLC_ALLOW_EF_MIGRATIONS=1` and `SDLC_ALLOW_DB_CLI=1` are also supported. Git/destructive-wipe safety rules are **never** overridable.
 - **MCP Config (`mcp_config.example.json`):** Reference entries for `context7`, `fetch`, `sqlite`, `central_memory`, `central_memory_local`, plus optional code-navigation MCPs (`jcodemunch`, `tokensave`, `serena`) to merge into `~/.gemini/antigravity/mcp_config.json`.
 
 ### Optional UI, Docs & Browser Verification MCPs / Skills (Silent Skip When Absent)

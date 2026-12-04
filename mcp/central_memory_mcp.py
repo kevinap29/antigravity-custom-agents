@@ -206,20 +206,31 @@ def _blueprint_fingerprint(repo_path: str, subdir: str = ".") -> str | None:
     return f"struct:{digest[:16]}"
 
 
+def _read_global_rules() -> str:
+    canonical = (
+        HUB_DIR / "config" / "plugins" / "antigravity-sdlc" / "rules" / "ENGINEERING_RULES.md"
+    )
+    if canonical.is_file():
+        content = canonical.read_text(encoding="utf-8")
+        if content.strip():
+            return content
+    fallback = MEMORY_DIR / "GLOBAL_RULES.md"
+    return fallback.read_text(encoding="utf-8") if fallback.is_file() else ""
+
+
 @mcp.tool
 def memory_get_rules(
     scope: Literal["global", "architecture", "all"] = "global",
 ) -> dict:
-    """Read global markdown rule files from AGENT_HUB_DIR/memory/."""
-    files = {
-        "global": MEMORY_DIR / "GLOBAL_RULES.md",
-        "architecture": MEMORY_DIR / "ARCHITECTURE_NOTES.md",
-    }
-    selected = files.keys() if scope == "all" else [scope]
+    """Read engineering and architecture rules (prefers plugin ENGINEERING_RULES.md for global)."""
+    arch_path = MEMORY_DIR / "ARCHITECTURE_NOTES.md"
+    selected = ("global", "architecture") if scope == "all" else (scope,)
     output: dict[str, str] = {}
     for key in selected:
-        path = files[key]
-        output[key] = path.read_text(encoding="utf-8") if path.exists() else ""
+        if key == "global":
+            output[key] = _read_global_rules()
+        elif key == "architecture":
+            output[key] = arch_path.read_text(encoding="utf-8") if arch_path.is_file() else ""
     return {"role": AGENT_ROLE, "rules": output}
 
 

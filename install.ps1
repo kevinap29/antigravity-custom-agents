@@ -524,6 +524,10 @@ if ($enableMemory) {
         Copy-Item -LiteralPath (Join-Path $sourceMcp "central_memory_mcp.py") -Destination (Join-Path $targetMcp "central_memory_mcp.py") -Force
         Copy-Item -LiteralPath (Join-Path $sourceMcp "requirements.txt") -Destination (Join-Path $targetMcp "requirements.txt") -Force
         Copy-Item -Path (Join-Path $sourceMemory "*.md") -Destination $targetMemory -Force
+        $canonicalRules = Join-Path $sourcePluginsSdlc "rules\ENGINEERING_RULES.md"
+        if (Test-Path -LiteralPath $canonicalRules) {
+            Copy-Item -LiteralPath $canonicalRules -Destination (Join-Path $targetMemory "GLOBAL_RULES.md") -Force
+        }
         Write-Host (Get-I18nText -Key "install_addonb_files_copied" -Args @($targetMcp, $targetMemory)) -ForegroundColor Green
 
         if ($resolvedQdrantMode -eq "local") {

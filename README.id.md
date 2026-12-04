@@ -41,7 +41,7 @@ chmod +x install.sh && ./install.sh
 - **Plugin Modular `antigravity-sdlc` (`plugins/antigravity-sdlc/`):**
   - **3 Domain Skills Terbundel (`skills/`):** Pola siap pakai (WebForms, SvelteKit/MAUI, Portainer/Harbor) dikemas rapi di dalam plugin.
   - **Engineering Rules Auto-Update (`rules/ENGINEERING_RULES.md`):** Aturan statis (DB-first, Git branching, Searchable Dropdown, DRY/KISS, Zero Regression, Doc Sync, PowerShell & RTK) tinggal di plugin sehingga `update` otomatis menyinkronkannya tanpa menyentuh `GEMINI.md` pribadi Anda.
-  - **Deterministic `PreToolUse` Guardrails (`hooks/sdlc-guardrails.mjs`):** Hook Node.js zero-dependency yang memblokir `git push` ke `main`/`master`/`develop`, eksekusi langsung CLI DB (`sqlcmd`, `sqlite3`, `psql`, `mysql`), dan migrasi EF Core Code-First (`dotnet ef migrations` / `dotnet ef database update`). Otomatis dinonaktifkan dengan aman jika `node` belum terpasang.
+  - **Deterministic `PreToolUse` Guardrails (`hooks/sdlc-guardrails.mjs`):** Hook Node.js zero-dependency yang memblokir `git push` ke `main`/`master`/`develop`, eksekusi langsung CLI DB (`sqlcmd`, `sqlite3`, `psql`, `mysql`), dan migrasi EF Core Code-First (`dotnet ef migrations` / `dotnet ef database update`), dengan opsi opt-out per-repo yang fail-closed via `.antigravity-sdlc.json` atau `AGENTS.md` (proteksi git/destruktif tetap tidak bisa di-override). Otomatis dinonaktifkan dengan aman jika `node` belum terpasang.
 - **Plugin RTK Independen (`plugins/rtk/`):** Plugin 3rd-party penghemat token (`rtk hook antigravity`) dipisahkan agar bisa diaktifkan/update secara independen.
 - **Arsitektur SDLC v1.5+ (`team-lead`, `code-explorer`, `ui-prototyper`, `frontend-mobile`, `qa-auditor`):**
   - **5-Lane Complexity Matrix & Delegation Ratio Profiles (`30-70` / `50-50`):** `Lane 0 (docs)` & `Lane 1A (micro < 30 baris)` otomatis `Direct (100-0)` (skip plan & explorer), `Lane 1B (small <= 100 baris, tanpa DB/DTO/Auth)` otomatis `50-50` (`Model: inherit` + `verify-gate.mjs`), dan `Lane 2/3 (standard/complex)` otomatis `30-70` (mendelegasikan discovery Phase 0 ke `code-explorer` di `Model: flash` agar konteks `team-lead` tetap ramping). Mendukung flag eksplisit `rasio 30-70` / `rasio 50-50` lengkap dengan **Ratio Sanity-Check & Pushback Gate** yang menolak rasio tidak masuk akal.
@@ -78,7 +78,8 @@ antigravity-custom-agents/
 │   │   ├── hooks/
 │   │   │   └── sdlc-guardrails.mjs # Guardrail Node.js (protected branch, DB CLI, EF migrations)
 │   │   ├── rules/
-│   │   │   └── ENGINEERING_RULES.md # Aturan engineering statis (auto-update)
+│   │   │   ├── ENGINEERING_RULES.md # Aturan engineering statis (auto-update)
+│   │   │   └── TEAM_LEAD_OPTIONAL_GATES.md # Gate opsional Graphify, MCP Fit & Central Memory (on-demand)
 │   │   ├── scripts/
 │   │   │   ├── verify-gate.mjs # Deterministic build/test + security gate lintas-platform
 │   │   │   └── verify-gate.ps1 # Wrapper PowerShell backward-compatible untuk verify-gate.mjs
@@ -231,6 +232,13 @@ winget install AquaSecurity.Trivy
    - **Mode `Local` (Embedded, tanpa VPS):** gunakan entri `central_memory_local` (set `QDRANT_LOCAL_PATH` ke `<USER_HOME>/.gemini/memory/qdrant_local`, tanpa `QDRANT_URL`/`QDRANT_API_KEY`).
    - **Mode `Localhost` (Native Server):** gunakan entri `central_memory` dengan `QDRANT_URL=http://127.0.0.1:6333` (jalankan `~/.gemini/bin/qdrant(.exe) --config-path ~/.gemini/bin/qdrant-config.yaml`).
    - **Mode `Remote` (VPS):** gunakan entri `central_memory` dan ganti placeholder `<USER_HOME>`, `<QDRANT_URL>`, serta `<QDRANT_API_KEY>`.
+3. **Single Source of Truth untuk Rules:** `plugins/antigravity-sdlc/rules/ENGINEERING_RULES.md` adalah sumber tunggal aturan engineering; `central_memory_mcp.py` (`memory_get_rules`) membacanya terlebih dahulu, dan instalasi Add-on B otomatis menyinkronkannya ke `~/.gemini/memory/GLOBAL_RULES.md` untuk reader eksternal.
+
+#### Operasional Central Memory, Troubleshooting & Smoke Test
+- **Cache Schema & Snapshot Sesi:** Antigravity men-cache schema tool MCP di `~/.gemini/antigravity/mcp/central_memory/*.json` dan membekukan `<mcp_servers>` per sesi chat. Setelah mengubah `mcp_config.json`, menyalakan Qdrant, atau membuka SSH tunnel, **restart Antigravity atau buka sesi chat baru** agar schema dan status server ter-refresh.
+- **Phase 0 Lookup & Phase 5 Sync:** Pada task multi-file, `team-lead` menjalankan `memory_search` di Phase 0 (memeriksa `blueprint_fingerprint` dan `stale: false` agar tidak scan ulang repo yang strukturnya tidak berubah) lalu menyimpan keputusan terbaru atau menghapus entri usang lewat `memory_store` / `memory_forget` di Phase 5.
+- **Smoke Test Cepat:** Di sesi chat baru, jalankan prompt:
+  > *"Panggil `central_memory.memory_search` dengan `query="architecture"` dan `limit=3`, lalu ringkas `blueprint_fingerprint` serta status `stale` yang kembali."*
 
 ### 3. Auto-Start SSH Tunnel di Windows Task Scheduler (Jaringan Kantor / Restricted)
 1. Set environment variable user (sekali saja):
@@ -305,6 +313,15 @@ bash uninstall.sh
 - **Template Proyek Tim (`templates/`):**
   - Salin `templates/.antigravityignore` ke root proyek tim sebagai `.antigravityignore` agar folder build (`bin/`, `obj/`, `node_modules/`, `.svelte-kit/`, `*.db-wal`, dll.) tidak memakan kuota token.
   - Salin `templates/AGENTS.md` ke root proyek tim sebagai `AGENTS.md` lalu sesuaikan placeholder Tech Stack dan perintah build/test.
+- **Opt-Out Guardrail Per-Repo (Repo Pihak Ketiga / Klien):** Secara default, aturan ketat DB-first dan searchable dropdown berlaku di semua proyek. Untuk repo pihak ketiga yang memang memakai EF Core migrations, CLI DB tertentu, atau native `<select>`, tambahkan `.antigravity-sdlc.json` di root repo (atau marker `<!-- antigravity-sdlc: allowEfMigrations=true, dropdownPolicy=off -->` di `AGENTS.md`):
+  ```json
+  {
+    "allowEfMigrations": true,
+    "allowDirectDbCli": ["sqlite3"],
+    "dropdownPolicy": "relaxed"
+  }
+  ```
+  `allowDirectDbCli` menerima `boolean` atau array nama CLI huruf kecil (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` menerima `"strict" | "relaxed" | "off"`. Override env `SDLC_ALLOW_EF_MIGRATIONS=1` dan `SDLC_ALLOW_DB_CLI=1` juga didukung. Aturan keamanan Git/wipe destruktif **tidak pernah** bisa di-bypass.
 - **Konfigurasi MCP (`mcp_config.example.json`):** Referensi konfigurasi MCP server (`context7`, `fetch`, `sqlite`, `central_memory`, `central_memory_local`, plus MCP code-navigation opsional `jcodemunch`, `tokensave`, `serena`) untuk digabungkan ke `~/.gemini/antigravity/mcp_config.json`.
 
 ### Matriks UI, Docs & Browser Verification MCP / Skill Opsional (Silent Skip Jika Tidak Aktif)

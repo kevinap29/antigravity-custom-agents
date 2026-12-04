@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   evaluateCommandLine,
   extractCommand,
   extractCwd,
+  resolveRepoSdlcConfig,
 } from "../plugins/antigravity-sdlc/hooks/sdlc-guardrails.mjs";
 
 const featureBranchResolver = () => "feature/login";
@@ -517,5 +520,244 @@ test("inspects command substitutions $() and backticks while respecting single q
       null,
       `Expected safe command to be allowed: ${cmd}`
     );
+  }
+});
+
+test("resolveRepoSdlcConfig supports .antigravity-sdlc.json opt-out with CLI array allowlist", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdlc-optout-json-"));
+  try {
+    fs.mkdirSync(path.join(tmpDir, ".git"));
+    fs.mkdirSync(path.join(tmpDir, "src", "Api"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpDir, ".antigravity-sdlc.json"),
+      JSON.stringify({
+        allowEfMigrations: true,
+        allowDirectDbCli: ["sqlite3"],
+        dropdownPolicy: "relaxed",
+      }),
+      "utf8"
+    );
+
+    const subCwd = path.join(tmpDir, "src", "Api");
+    assert.deepEqual(resolveRepoSdlcConfig(subCwd), {
+      allowEfMigrations: true,
+      allowDirectDbCli: ["sqlite3"],
+      dropdownPolicy: "relaxed",
+    });
+
+    assert.equal(
+      evaluateCommandLine("dotnet ef migrations add Init", { cwd: subCwd }),
+      null
+    );
+    assert.equal(
+      evaluateCommandLine('sqlite3 app.db ".tables"', { cwd: subCwd }),
+      null
+    );
+
+    const psqlBlocked = evaluateCommandLine("psql -U postgres -d app", { cwd: subCwd });
+    assert.ok(psqlBlocked, "Expected non-allowlisted CLI psql to remain blocked");
+    assert.match(psqlBlocked, /DB-first policy/i);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("resolves per-repo opt-out after cd / Set-Location in multi-segment commands", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdlc-optout-cd-"));
+  try {
+    const strictRoot = path.join(tmpDir, "strict-parent");
+    const optoutRepo = path.join(strictRoot, "optout-repo");
+    fs.mkdirSync(path.join(strictRoot, ".git"), { recursive: true });
+    fs.mkdirSync(path.join(optoutRepo, ".git"), { recursive: true });
+    fs.writeFileSync(
+      path.join(optoutRepo, ".antigravity-sdlc.json"),
+      JSON.stringify({ allowEfMigrations: true, allowDirectDbCli: true }),
+      "utf8"
+    );
+
+    // Strict root blocks EF migrations directly
+    assert.ok(evaluateCommandLine("dotnet ef database update", { cwd: strictRoot }));
+
+    // Multi-segment cd / Set-Location switches currentCwd to optout-repo before checkDotnetEf
+    assert.equal(
+      evaluateCommandLine("cd optout-repo && dotnet ef database update", { cwd: strictRoot }),
+      null
+    );
+    assert.equal(
+      evaluateCommandLine("Set-Location optout-repo; sqlite3 app.db", { cwd: strictRoot }),
+      null
+    );
+    assert.equal(
+      evaluateCommandLine('cd optout-repo && pwsh -Command "dotnet ef migrations add Init"', {
+        cwd: strictRoot,
+      }),
+      null
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("falls back to AGENTS.md marker when .antigravity-sdlc.json is absent and respects .git boundary", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdlc-optout-agents-"));
+  try {
+    // Outer dir has opt-out, inner git repo does NOT -> must stop at inner .git boundary
+    const innerRepo = path.join(tmpDir, "inner-repo");
+    fs.mkdirSync(path.join(innerRepo, ".git"), { recursive: true });
+    fs.writeFileSync(
+      path.join(tmpDir, ".antigravity-sdlc.json"),
+      JSON.stringify({ allowEfMigrations: true, allowDirectDbCli: true }),
+      "utf8"
+    );
+    assert.deepEqual(resolveRepoSdlcConfig(innerRepo), {
+      allowEfMigrations: false,
+      allowDirectDbCli: false,
+      dropdownPolicy: "strict",
+    });
+
+    // AGENTS.md marker fallback inside innerRepo
+    fs.writeFileSync(
+      path.join(innerRepo, "AGENTS.md"),
+      [
+        "# Repo Agents",
+        "```html",
+        "<!-- antigravity-sdlc: allowDirectDbCli=true -->",
+        "```",
+        "<!-- antigravity-sdlc: allowEfMigrations=true, dropdownPolicy=off; unknownKey=1 -->",
+      ].join("\n"),
+      "utf8"
+    );
+
+    assert.deepEqual(resolveRepoSdlcConfig(innerRepo), {
+      allowEfMigrations: true,
+      allowDirectDbCli: false,
+      dropdownPolicy: "off",
+    });
+    assert.equal(
+      evaluateCommandLine("dotnet ef migrations add Init", { cwd: innerRepo }),
+      null
+    );
+    assert.ok(evaluateCommandLine("sqlite3 app.db", { cwd: innerRepo }));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("fails closed on missing config, malformed JSON, and invalid field types", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdlc-optout-failclosed-"));
+  try {
+    fs.mkdirSync(path.join(tmpDir, ".git"));
+
+    // 1. Missing config
+    assert.deepEqual(resolveRepoSdlcConfig(tmpDir), {
+      allowEfMigrations: false,
+      allowDirectDbCli: false,
+      dropdownPolicy: "strict",
+    });
+    assert.ok(evaluateCommandLine("dotnet ef migrations add Init", { cwd: tmpDir }));
+
+    // 2. Malformed JSON (even if AGENTS.md has opt-out, broken .antigravity-sdlc.json fails closed)
+    fs.writeFileSync(
+      path.join(tmpDir, "AGENTS.md"),
+      "<!-- antigravity-sdlc: allowEfMigrations=true -->",
+      "utf8"
+    );
+    fs.writeFileSync(path.join(tmpDir, ".antigravity-sdlc.json"), "{ bad json", "utf8");
+    assert.deepEqual(resolveRepoSdlcConfig(tmpDir), {
+      allowEfMigrations: false,
+      allowDirectDbCli: false,
+      dropdownPolicy: "strict",
+    });
+    assert.ok(evaluateCommandLine("dotnet ef migrations add Init", { cwd: tmpDir }));
+
+    // 3. Invalid field types
+    fs.writeFileSync(
+      path.join(tmpDir, ".antigravity-sdlc.json"),
+      JSON.stringify({
+        allowEfMigrations: "yes",
+        allowDirectDbCli: ["SQLITE3"],
+        dropdownPolicy: "anything",
+      }),
+      "utf8"
+    );
+    assert.deepEqual(resolveRepoSdlcConfig(tmpDir), {
+      allowEfMigrations: false,
+      allowDirectDbCli: false,
+      dropdownPolicy: "strict",
+    });
+    assert.ok(evaluateCommandLine("sqlite3 app.db", { cwd: tmpDir }));
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("keeps non-overridable git and destructive wipe safety invariants active even with opt-outs", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdlc-optout-security-"));
+  try {
+    fs.mkdirSync(path.join(tmpDir, ".git"));
+    fs.writeFileSync(
+      path.join(tmpDir, ".antigravity-sdlc.json"),
+      JSON.stringify({
+        allowEfMigrations: true,
+        allowDirectDbCli: true,
+        dropdownPolicy: "off",
+        allowAll: true,
+      }),
+      "utf8"
+    );
+
+    const nonOverridable = [
+      "git push --force",
+      "git push origin main",
+      "git reset --hard",
+      "git clean -fd",
+      'git commit -m "bypass"',
+      "rm -rf /",
+    ];
+    for (const cmd of nonOverridable) {
+      const reason = evaluateCommandLine(cmd, {
+        cwd: tmpDir,
+        branchResolver: featureBranchResolver,
+      });
+      assert.ok(reason, `Expected safety invariant to stay blocked: ${cmd}`);
+      assert.match(reason, /\[SDLC Guardrail\]/);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("blocks inline SDLC_ALLOW_* self-bypass and honors host process.env overrides without weakening git safety", () => {
+  const prevEf = process.env.SDLC_ALLOW_EF_MIGRATIONS;
+  const prevDb = process.env.SDLC_ALLOW_DB_CLI;
+  delete process.env.SDLC_ALLOW_EF_MIGRATIONS;
+  delete process.env.SDLC_ALLOW_DB_CLI;
+
+  try {
+    const inlineBypassAttempts = [
+      "SDLC_ALLOW_EF_MIGRATIONS=1 dotnet ef migrations add Init",
+      "SDLC_ALLOW_DB_CLI=1 sqlite3 app.db",
+      "env SDLC_ALLOW_DB_CLI=1 psql -U postgres",
+      'SDLC_ALLOW_DB_CLI=1 bash -c "psql -U postgres"',
+    ];
+    for (const cmd of inlineBypassAttempts) {
+      const reason = evaluateCommandLine(cmd);
+      assert.ok(reason, `Expected inline env bypass attempt to be blocked: ${cmd}`);
+      assert.match(reason, /DB-first policy/i);
+    }
+
+    process.env.SDLC_ALLOW_EF_MIGRATIONS = "1";
+    assert.equal(evaluateCommandLine("dotnet ef database update"), null);
+    assert.ok(evaluateCommandLine("psql -U postgres"));
+
+    process.env.SDLC_ALLOW_DB_CLI = "1";
+    assert.equal(evaluateCommandLine("psql -U postgres"), null);
+    assert.ok(evaluateCommandLine("git reset --hard"));
+    assert.ok(evaluateCommandLine("git push --force", { branchResolver: featureBranchResolver }));
+  } finally {
+    if (prevEf === undefined) delete process.env.SDLC_ALLOW_EF_MIGRATIONS;
+    else process.env.SDLC_ALLOW_EF_MIGRATIONS = prevEf;
+    if (prevDb === undefined) delete process.env.SDLC_ALLOW_DB_CLI;
+    else process.env.SDLC_ALLOW_DB_CLI = prevDb;
   }
 });

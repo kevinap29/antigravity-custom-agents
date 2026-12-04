@@ -1,8 +1,5 @@
-# Global Engineering Rules
-- **Git Branching:** Never push directly to `main`, `master`, or `develop`, and never run `git commit`, `git push --force`, `git reset --hard`, or `git clean -fd` autonomously; always work on feature branches and open a PR.
-- **DB-First Mandatory:** Never use EF Core Code-First migrations; no direct SQL execution by agents (`sqlite3`, `sqlcmd`, etc.); use LINQ/EF if already present in the project (no raw SQL template strings).
-- **UI Dropdown Component (Pragmatic KISS):** For **dynamic / API-backed / master-data** dropdowns or **large static lists (`> 15` options)**, ALWAYS build/reuse a **custom searchable dropdown** with an internal search input and **debounced** filtering (250–300ms). For **medium static lists (`8–15` options)**, searchable dropdown is recommended (`[WARNING]`). For small static option sets (`<= 7` items, e.g., Status, Sort, Page Size), a native `<select>` or radio/segmented control is allowed.
-- **Testing & Safety:** Write targeted unit tests for every behavioral change; never weaken assertions to pass tests. Prefer explicit typing, structured logging, parameterized queries, atomic DB mutations (transactions / affected-row checks), proper `IDisposable` cleanup, and zero hardcoded secrets.
-- **DRY, KISS & Zero Regression:** Check existing helpers/validators before adding new ones; keep changes strictly scoped and preserve existing contracts.
-- **Token Efficiency & Doc Sync:** Read only task-relevant files (avoid full-repo scans unless necessary); update or prune stale docs/comments when adding, changing, or deleting features.
-- **PowerShell & RTK:** In Windows PowerShell, use `;` (not `&&`) to chain commands. If `curl` payloads or compile errors are condensed by RTK, use `rtk recall <hash>`, `rtk bypass <cmd>`, or `Invoke-RestMethod`.
+# Global Engineering Rules (Pointer Stub)
+
+- **Canonical Source of Truth:** [`plugins/antigravity-sdlc/rules/ENGINEERING_RULES.md`](../plugins/antigravity-sdlc/rules/ENGINEERING_RULES.md) holds the full engineering ruleset (DB-first, Git safety, UI dropdown policy, Testing & Safety, DRY/KISS, `AGENTS.md` hygiene, and PowerShell/RTK conventions).
+- **Runtime Resolution:** `mcp/central_memory_mcp.py` (`memory_get_rules("global")`) reads `~/.gemini/config/plugins/antigravity-sdlc/rules/ENGINEERING_RULES.md` first and falls back to `~/.gemini/memory/GLOBAL_RULES.md` only when the plugin rule file is absent.
+- **Installer Sync:** When Add-on B (`Central Memory`) is installed, `install.ps1` and `install.sh` automatically sync `plugins/antigravity-sdlc/rules/ENGINEERING_RULES.md` into `~/.gemini/memory/GLOBAL_RULES.md` so external readers (e.g., `hermes`) and `verify.*` checks receive the canonical ruleset on disk without duplicating rules in git.

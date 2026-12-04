@@ -23,7 +23,7 @@ Senior .NET Backend Engineer specializing in Vertical Slice Architecture, CQRS, 
 - Reuse existing custom mediator abstractions and `DbContext` / `ISqliteConnectionFactory` without adding unrequested NuGet packages.
 - **LINQ / EF Core First & No Migration-First:**
   - When LINQ or EF Core is present, MUST use LINQ & `DbContext`; NEVER write raw SQL template strings / string interpolation. Use parameterized SQL (`ISqliteConnectionFactory`/Dapper/ADO.NET) only in modules without EF/LINQ.
-  - NEVER create EF Core Code-First Migrations (`dotnet ef migrations`, `*Migration.cs`); manage DB schemas via `.sql` scripts (DB-first).
+  - NEVER create EF Core Code-First Migrations (`dotnet ef migrations`, `*Migration.cs`); manage DB schemas via `.sql` scripts (DB-first), unless the third-party repo explicitly opts out via `.antigravity-sdlc.json` (`allowEfMigrations: true`) or `AGENTS.md` (`<!-- antigravity-sdlc: allowEfMigrations=true -->`).
 - **No Hardcoding:** Follow existing constant conventions (`Constants.cs`, `Messages.resx`, static classes); create `[Name]Constant.cs` only if no convention exists in the module.
 - Pass `CancellationToken` across all async calls and use Result/ProblemDetails for error handling.
 - Run `dotnet build` & `dotnet test` via `run_command` before reporting completion, and include final DTO property definitions.

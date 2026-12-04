@@ -17,3 +17,9 @@
 2. **Data Access:** Use `[EF Core / LINQ / ISqliteConnectionFactory + Dapper]` following existing project patterns without raw SQL template strings.
 3. **Zero Regression & DRY:** Check existing helpers/handlers before writing new code, preserve API contracts, and run tests before finishing.
 4. **Doc Sync:** Update `README.md` / `AGENTS.md` when adding new endpoints, env variables, or deployment workflows.
+
+## Optional Per-Repo Opt-Out (Third-Party Repos)
+> Prefer `.antigravity-sdlc.json` at the repo root, or place the marker below outside fenced code blocks:
+```html
+<!-- antigravity-sdlc: allowEfMigrations=true, allowDirectDbCli=sqlite3|psql, dropdownPolicy=relaxed -->
+```
