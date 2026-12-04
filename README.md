@@ -15,22 +15,43 @@ Ready-to-use collection of **11 Custom Agents** (7 Core + 4 optional Stack Add-o
 
 ---
 
-## ⚡ Quickstart
+## ⚡ 30-Second Quickstart
 
-Clone this repository and run the installer for your OS:
+New here? Start with **Lite Core** (zero Python/Qdrant/external tools needed) or run the interactive installer to pick Stack Packs and optional add-ons:
 
 ```bash
-# Clone repository
+# 1. Clone repository
 git clone https://github.com/kevinap29/antigravity-custom-agents.git
 cd antigravity-custom-agents
+```
 
+**Fastest start (Core Lite — stack-neutral, zero extra dependencies):**
+```powershell
+# Windows (PowerShell):
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Lite
+```
+```bash
+# macOS / Linux:
+chmod +x install.sh && ./install.sh --lite
+```
+
+**Or interactive install (choose Stack Packs + optional RTK / Security / Central Memory):**
+```powershell
 # Windows (PowerShell):
 powershell -ExecutionPolicy Bypass -File .\install.ps1
-
+```
+```bash
 # macOS / Linux:
 chmod +x install.sh && ./install.sh
 ```
 
+**2. Open a fresh chat in Antigravity / Gemini CLI and type:**
+- **Quick fix or clear task (skips extra pauses):** `@team-lead express: Fix <bug/feature> in <file or module>`
+- **Standard feature (auto-lanes + auto `30-70` delegation):** `@team-lead Build <feature> with <requirements>`
+- **PR review comments:** `@pr-fixer <paste review comments>`
+
+> **No extra setup required on Day 1:** Central Memory, Graphify, RTK, and extra code-nav MCPs **auto-skip silently** when absent. You can add Stack Packs or add-ons anytime later via `.\update.ps1` / `bash update.sh` (see [Automated Installation](#-automated-installation--modular-core--add-ons) & [CHEATSHEET.md](CHEATSHEET.md)).
+>
 > **Note:** If installing from a `.zip` archive, extract it first and run `install.ps1` (Windows) or `./install.sh` (macOS/Linux) inside the extracted folder.
 
 ---

@@ -214,7 +214,7 @@ test("scripts/i18n.sh loads i18n.catalog.json, uses LF endings, stays Bash 3.2 c
       `printf '%s\n' "$(t 'common_target_dir' 'a "quoted" $val {1}')"`,
       `printf '%s\n' "$(t 'verify_step1' '10')"`,
       `printf '%s\n' "$(t 'nonexistent_key_123')"`,
-      `PATH="/nonexistent" printf '%s\n' "$(t 'common_target_dir' 'arg')"`,
+      `(PATH="/nonexistent"; printf '%s\n' "$(t 'common_target_dir' 'arg')")`,
     ].join("\n");
     const res = spawnSync(bashExe, ["-c", script], { encoding: "utf8" });
     assert.equal(res.status, 0, res.stderr || res.stdout);

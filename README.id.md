@@ -15,22 +15,43 @@ Koleksi siap pakai berisi **11 Custom Agents** (7 Core + 4 Stack Add-on packs op
 
 ---
 
-## ⚡ Quickstart
+## ⚡ Quickstart 30 Detik
 
-Clone repositori ini lalu jalankan skrip installer otomatis sesuai sistem operasi Anda:
+Baru pertama kali coba? Mulai dengan **Core Lite** (tanpa perlu Python/Qdrant/tool tambahan) atau jalankan installer interaktif untuk memilih Stack Packs & add-on opsional:
 
 ```bash
-# Clone repository
+# 1. Clone repository
 git clone https://github.com/kevinap29/antigravity-custom-agents.git
 cd antigravity-custom-agents
+```
 
+**Paling cepat (Core Lite — netral stack, nol dependensi tambahan):**
+```powershell
+# Windows (PowerShell):
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Lite
+```
+```bash
+# macOS / Linux:
+chmod +x install.sh && ./install.sh --lite
+```
+
+**Atau instalasi interaktif (pilih Stack Packs + opsi RTK / Security / Central Memory):**
+```powershell
 # Windows (PowerShell):
 powershell -ExecutionPolicy Bypass -File .\install.ps1
-
+```
+```bash
 # macOS / Linux:
 chmod +x install.sh && ./install.sh
 ```
 
+**2. Buka chat baru di Antigravity / Gemini CLI lalu langsung ketik:**
+- **Fix cepat / task yang sudah jelas (tanpa jeda konfirmasi):** `@team-lead gas: Perbaiki <bug/fitur> di <file atau modul>`
+- **Fitur standar (auto-lane + auto delegasi `30-70`):** `@team-lead Buatkan <fitur> dengan <kebutuhan>`
+- **Eksekusi komentar review PR:** `@pr-fixer <tempel komentar review>`
+
+> **Tidak perlu setup rumit di hari pertama:** Central Memory, Graphify, RTK, dan MCP navigasi kode tambahan otomatis **Silent Skip** bila belum dipasang. Kapan pun dibutuhkan, Anda tinggal menambah Stack Packs atau add-on lewat `.\update.ps1` / `bash update.sh` (lihat [Cara Instalasi Otomatis](#-cara-instalasi-otomatis--modular-core--add-ons) & [CHEATSHEET.id.md](CHEATSHEET.id.md)).
+>
 > **Catatan:** Jika Anda menginstal dari arsip `.zip`, cukup ekstrak arsip tersebut lalu jalankan perintah `install.ps1` (Windows) atau `./install.sh` (macOS/Linux) di dalam folder hasil ekstrak.
 
 ---

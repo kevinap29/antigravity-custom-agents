@@ -4,6 +4,28 @@
 
 Panduan cepat contoh prompt nyata untuk memicu masing-masing agent dan workflow di **Antigravity / Gemini CLI**.
 
+> **Default Tanpa Ribet:** Anda **tidak wajib** memasang Graphify, Central Memory, RTK, atau MCP tambahan untuk memakai prompt di bawah—semua fitur opsional otomatis *Silent Skip* saat belum tersedia, dan `team-lead` otomatis memilih jalur kerja (`Direct` untuk docs/micro, `50-50` untuk fix kecil, `30-70` untuk fitur standar/kompleks).
+
+---
+
+## 0. Starter Prompt 30 Detik (Mulai dari Sini)
+
+Baru menginstal (termasuk mode `-Lite` / `--lite`) dan ingin langsung bekerja tanpa memikirkan fase atau rasio:
+
+- **Fix kecil atau perubahan yang sudah jelas (`gas` / `express` — langsung jalan tanpa jeda konfirmasi):**
+  ```text
+  @team-lead gas: Tambahkan field opsional `notes` (maks 250 karakter) di `UpdateShiftRequest` dan modal edit `/shifts`. Pastikan build & test hijau.
+  ```
+- **Fitur standar (otomatis planning, delegasi `30-70`, dan QA):**
+  ```text
+  @team-lead Tambahkan pagination (`page`, `pageSize`) di `GET /api/orders` dan sesuaikan tampilan tabel Orders.
+  ```
+- **Beresin komentar review PR:**
+  ```text
+  @pr-fixer Perbaiki komentar PR berikut dengan minimal diff dan buatkan draft balasan siap salin:
+  <tempel komentar di sini>
+  ```
+
 > **Tips Bahasa CLI:** Seluruh skrip lifecycle (`install`, `update`, `verify`, `uninstall`) menyediakan pilihan bahasa CLI (`[1] English (Default) | [2] Bahasa Indonesia`) saat mode interaktif, menyimpan `uiLanguage` ke `~/.gemini/.addons.json`, serta mendukung flag `-UiLanguage en|id` (PowerShell) atau `--ui-language=en|id` (Bash). Pengaturan ini terpisah dari `-ResponseLanguage` / `--response-language` di `GEMINI.md`.
 
 ---

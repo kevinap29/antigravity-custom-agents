@@ -4,6 +4,28 @@
 
 Quick reference of real-world prompts to trigger each agent and workflow in **Antigravity / Gemini CLI**.
 
+> **Zero-Ceremony Default:** You do **not** need Graphify, Central Memory, RTK, or extra MCPs configured to use these prompts—optional tools auto-skip silently when absent, and `team-lead` auto-picks the right lane (`Direct` for micro/docs, `50-50` for small fixes, `30-70` for standard/complex features).
+
+---
+
+## 0. 30-Second Starter Prompts (Start Here)
+
+If you just installed the bundle (even with `--lite`) and want immediate results without memorizing phases or ratios:
+
+- **Small fix or clear change (`express` / `gas` — skips extra confirmation):**
+  ```text
+  @team-lead express: Add an optional `notes` field (max 250 chars) to `UpdateShiftRequest` and the `/shifts` edit modal. Run build and tests when done.
+  ```
+- **Standard feature (auto-plans, delegates `30-70`, and runs QA):**
+  ```text
+  @team-lead Add pagination (page, pageSize) to GET /api/orders and update the Orders table UI to match.
+  ```
+- **Fix PR / AI review comments:**
+  ```text
+  @pr-fixer Fix these PR comments with minimal diff and write copy-ready replies:
+  <paste comments here>
+  ```
+
 > **CLI Language Tip:** All lifecycle scripts (`install`, `update`, `verify`, `uninstall`) prompt for CLI language (`[1] English (Default) | [2] Bahasa Indonesia`) in interactive mode, save `uiLanguage` to `~/.gemini/.addons.json`, and accept `-UiLanguage en|id` (PowerShell) or `--ui-language=en|id` (Bash). This is independent of `-ResponseLanguage` / `--response-language` for `GEMINI.md`.
 
 ---
