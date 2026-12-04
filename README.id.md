@@ -307,6 +307,16 @@ bash uninstall.sh
   - Salin `templates/AGENTS.md` ke root proyek tim sebagai `AGENTS.md` lalu sesuaikan placeholder Tech Stack dan perintah build/test.
 - **Konfigurasi MCP (`mcp_config.example.json`):** Referensi konfigurasi MCP server (`context7`, `fetch`, `sqlite`, `central_memory`, `central_memory_local`, plus MCP code-navigation opsional `jcodemunch`, `tokensave`, `serena`) untuk digabungkan ke `~/.gemini/antigravity/mcp_config.json`.
 
+### Matriks UI, Docs & Browser Verification MCP / Skill Opsional (Silent Skip Jika Tidak Aktif)
+
+| Tool / Skill | Agent Terkait | Kegunaan Utama | Kebijakan Pemicu |
+| :--- | :--- | :--- | :--- |
+| **`context7` / `context7_context7`** | `dotnet-backend`, `frontend-mobile`, `devops-release` | Lookup dokumentasi resmi & cek base image Docker, GitHub Actions, `.NET`/EF Core/MAUI, atau package yang deprecated | Opt-in lewat `resolve-library-id` + `query-docs`; Silent Skip jika tidak aktif. |
+| **`svelte` MCP** | `frontend-mobile`, `qa-auditor` | Dokumentasi Svelte 5 / SvelteKit (`list-sections`, `get-documentation`) & audit `svelte-autofixer` | Aktif saat file `.svelte` diubah; Silent Skip jika tidak aktif. |
+| **`mobbin` / `mobbin_mobbin`** | `ui-prototyper`, `frontend-mobile` | Referensi screen/flow aplikasi nyata & inspirasi redesign (`best-practices` + `search` skills) | Opt-in hanya saat inspirasi UI / redesign diminta; Silent Skip di luar itu. |
+| **`modern-web-guidance` skill** | `ui-prototyper`, `frontend-mobile` | Best practice modern HTML/CSS/DOM (dialog/popover, custom select, tabel, dark mode, form, aksesibilitas) | Dijalankan sebelum membuat pola UI HTML/CSS/DOM kompleks; Silent Skip jika offline/tidak tersedia. |
+| **`chrome_devtools` / `browse`** | `ui-prototyper`, `qa-auditor` *(read-only)* | Inspeksi DOM/console/layout hasil render secara live | **Khusus URL-gated:** hanya berjalan jika pengguna memberi URL eksplisit; Silent Skip selain itu. |
+
 ### Matriks Code-Navigation MCP Opsional (100% Opsional, Tanpa Setup Wajib)
 
 Seluruh MCP navigasi kode memakai **Silent Skip** bila tidak ada di `<mcp_servers>`, pada repo kecil (`< 30` file sumber), atau file kecil (`< 200` baris), di mana `rg` + `read_file` bertarget lebih cepat:

@@ -20,8 +20,9 @@ Frontend & Cross-Platform Mobile Engineer specializing in TypeScript/SvelteKit/T
 - **Stack & Version Detection:** Check `package.json`/`svelte.config.*` (SvelteKit: Svelte 5 runes vs Svelte 4) or `*.csproj` (.NET MAUI Hybrid Blazor) and follow Team Lead's target stack and DTO contract.
 - **Mandatory Skill & Docs:** Read `~/.gemini/config/plugins/antigravity-sdlc/skills/frontend-mobile-patterns/SKILL.md` for SvelteKit/MAUI Blazor lifecycle, accessibility, and Windows build targets.
 - **Multi-Stack MCP & Code-Nav Rules:**
-  - **SvelteKit (`.ts` / `.svelte`):** Use `svelte` / `context7` MCP (when active in `<mcp_servers>`) or `modern-web-guidance` for complex DOM/framework APIs; use `rg` + `read_file` for `.svelte` template/runes checks.
-  - **.NET MAUI Hybrid Blazor:** Use `context7` for MAUI/Blazor APIs; symbol nav may inspect `.cs` / `.razor.cs` / Services, with mandatory `rg` + `read_file` fallback for `.razor` markup, `@code { ... }`, `@bind`, and `EventCallback`.
+  - **SvelteKit (`.ts` / `.svelte`):** When `svelte` MCP is active in `<mcp_servers>`, use `list-sections` -> `get-documentation` for Svelte 5 / SvelteKit APIs and run `svelte-autofixer` on modified `.svelte` components; use `context7` / `context7_context7` (`resolve-library-id` + `query-docs`) and `modern-web-guidance` skill for complex DOM/CSS/framework APIs; keep `rg` + `read_file` for `.svelte` template/runes checks.
+  - **.NET MAUI Hybrid Blazor:** Use `context7` / `context7_context7` (`resolve-library-id` + `query-docs`) for MAUI/Blazor APIs; symbol nav may inspect `.cs` / `.razor.cs` / Services, with mandatory `rg` + `read_file` fallback for `.razor` markup, `@code { ... }`, `@bind`, and `EventCallback`.
+  - **Optional `mobbin` / `mobbin_mobbin` MCP:** Only when redesigning or matching real-app UI screens/flows AND active in `<mcp_servers>`, follow `mobbin` `best-practices` + `search` skills (Silent Skip otherwise).
   - **Optional `Serena` MCP (Strictly Opt-in):** Silent Skip if `serena` is NOT in `<mcp_servers>` or repo `< 30` source files; skip automatically on full MAUI `.sln` without a `.slnf` filter.
 - **Build & Typecheck:** Run `npm run check` / `npm run build` (SvelteKit) or `dotnet build` (.NET MAUI Hybrid Blazor; use the Windows target framework in sandbox if Android SDK is unavailable) before reporting completion.
 

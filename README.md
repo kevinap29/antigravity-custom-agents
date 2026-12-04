@@ -304,6 +304,16 @@ bash uninstall.sh
   - Copy `templates/AGENTS.md` to your project root as `AGENTS.md` and fill in your stack and build/test commands.
 - **MCP Config (`mcp_config.example.json`):** Reference entries for `context7`, `fetch`, `sqlite`, `central_memory`, `central_memory_local`, plus optional code-navigation MCPs (`jcodemunch`, `tokensave`, `serena`) to merge into `~/.gemini/antigravity/mcp_config.json`.
 
+### Optional UI, Docs & Browser Verification MCPs / Skills (Silent Skip When Absent)
+
+| Tool / Skill | Assigned Agents | Best For | Trigger Policy |
+| :--- | :--- | :--- | :--- |
+| **`context7` / `context7_context7`** | `dotnet-backend`, `frontend-mobile`, `devops-release` | Live official docs lookup & checking deprecated base images, GitHub Actions, `.NET`/EF Core/MAUI, or infra packages | Opt-in via `resolve-library-id` + `query-docs`; Silent Skip if absent. |
+| **`svelte` MCP** | `frontend-mobile`, `qa-auditor` | Svelte 5 / SvelteKit docs (`list-sections`, `get-documentation`) and `svelte-autofixer` rune/template checks | Active when `.svelte` files are touched; Silent Skip if absent. |
+| **`mobbin` / `mobbin_mobbin`** | `ui-prototyper`, `frontend-mobile` | Real-app UI screen/flow inspiration and redesign references (`best-practices` + `search` skills) | Opt-in only when UI inspiration or redesign is requested; Silent Skip otherwise. |
+| **`modern-web-guidance` skill** | `ui-prototyper`, `frontend-mobile` | Modern HTML/CSS/DOM patterns (dialogs/popovers, custom selects, tables, dark mode, forms, accessibility) | Run before complex HTML/CSS/DOM UI work; Silent Skip if offline/unavailable. |
+| **`chrome_devtools` / `browse`** | `ui-prototyper`, `qa-auditor` *(read-only)* | Live rendered DOM/console/layout inspection | **Strictly URL-gated:** runs only when the user explicitly provides a URL; Silent Skip otherwise. |
+
 ### Optional Code-Navigation MCP Matrix (100% Optional, Zero Forced Setup)
 
 All code-navigation MCPs use **Silent Skip** when absent from `<mcp_servers>`, on small repos (`< 30` source files), or small target files (`< 200` lines), where `rg` + targeted `read_file` is faster:

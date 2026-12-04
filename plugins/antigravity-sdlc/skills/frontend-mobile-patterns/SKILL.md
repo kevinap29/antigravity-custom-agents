@@ -11,13 +11,13 @@ description: Implementation patterns for SvelteKit (Svelte 4 vs 5, routing, SSR/
   - **Svelte 4:** Use `export let`, `$:`, `onMount`/`onDestroy`.
   - **FORBIDDEN:** Mixing Svelte 4 and Svelte 5 syntax within a single component.
 - **Routing & Server Scope:** Handle `.svelte`, `+layout.svelte`, `+page.ts`, `+page.server.ts`, `+server.ts`, matching the adapter in `svelte.config.*`.
-- **Docs & Autofixer:** Use `svelte` MCP (`get-documentation`, `svelte-autofixer`) and `modern-web-guidance` skill for modern HTML/CSS/DOM APIs.
+- **Docs & Autofixer:** Use `svelte` MCP (`list-sections`, `get-documentation`, `svelte-autofixer`), `context7` / `context7_context7` (`resolve-library-id` & `query-docs`), `modern-web-guidance` skill for modern HTML/CSS/DOM APIs, and optional `mobbin` / `mobbin_mobbin` when redesigning/matching UI screens (Silent Skip if absent).
 
 ## 2. .NET MAUI Hybrid Blazor (Android / Desktop)
 - **Components & Host Scope:** Handle `.razor`, `@code`/code-behind, `EditForm` validation, `MauiProgram.cs`, `BlazorWebView`, local DI services, JS Interop, and Android/Desktop safe areas.
 - **Lifecycle & Cleanup:** Use `OnInitializedAsync`, `OnParametersSetAsync`, `StateHasChanged`, and implement `IDisposable`/`IAsyncDisposable` to clean up timers, event listeners, and subscriptions.
 - **Windows Sandbox Build Verification:** If Android SDK workloads are missing in sandbox, build against the Windows target framework in `.csproj` (e.g., `dotnet build -f net8.0-windows10...` or `-f net10.0-windows10...`) and report the exact built target framework.
-- **Docs:** Use `context7` MCP (`resolve-library-id` & `query-docs`) for official `.NET MAUI` / `Blazor` references when available.
+- **Docs:** Use `context7` / `context7_context7` MCP (`resolve-library-id` & `query-docs`) for official `.NET MAUI` / `Blazor` references when available.
 
 ## 3. UI Standards, Contracts & Cleanliness
 - **Custom Searchable Dropdown (Dynamic / `> 7` Options):** For dynamic, API-backed, master-data, or `> 7`-item dropdowns, ALWAYS build/reuse a custom dropdown component with a built-in search `<input>` inside the dropdown panel, **debounced** filtering/querying (250–300ms, properly disposed on unmount/`IDisposable`), click-outside close, Escape/keyboard navigation, empty state, and ARIA attributes. Small static option sets (`<= 7` items, e.g., Status/Sort/Page Size) may use native `<select>` or radio/segmented controls (KISS).

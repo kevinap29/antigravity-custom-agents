@@ -746,7 +746,14 @@ class RuleConsistencyTests(unittest.TestCase):
         self.assertNotIn("edit_file", qa_tools)
 
         # Agents allowed to inherit MCP servers via inheritMcp: true
-        for agent_name in ("code-explorer.md", "pr-fixer.md", "dotnet-backend.md", "frontend-mobile.md"):
+        for agent_name in (
+            "code-explorer.md",
+            "pr-fixer.md",
+            "dotnet-backend.md",
+            "frontend-mobile.md",
+            "ui-prototyper.md",
+            "devops-release.md",
+        ):
             with self.subTest(included=agent_name):
                 fm = self._parse_frontmatter(REPO_ROOT / "agents" / agent_name)
                 self.assertRegex(fm, r"(?m)^inheritMcp:\s*true\s*$")
@@ -755,12 +762,55 @@ class RuleConsistencyTests(unittest.TestCase):
         for agent_name in (
             "webforms-legacy.md",
             "db-engineer.md",
-            "ui-prototyper.md",
-            "devops-release.md",
         ):
             with self.subTest(excluded=agent_name):
                 fm = self._parse_frontmatter(REPO_ROOT / "agents" / agent_name)
                 self.assertNotRegex(fm, r"(?m)^inheritMcp:\s*true\s*$")
+
+    def test_docs_ui_and_url_gated_mcp_integration(self) -> None:
+        ui_proto_text = (REPO_ROOT / "agents" / "ui-prototyper.md").read_text(encoding="utf-8")
+        for token in ("mobbin_mobbin", "modern-web-guidance", "chrome_devtools", "browse", "Silent Skip"):
+            with self.subTest(agent="ui-prototyper.md", token=token):
+                self.assertIn(token, ui_proto_text)
+
+        devops_text = (REPO_ROOT / "agents" / "devops-release.md").read_text(encoding="utf-8")
+        for token in ("context7_context7", "resolve-library-id", "query-docs", "deprecated", "Silent Skip"):
+            with self.subTest(agent="devops-release.md", token=token):
+                self.assertIn(token, devops_text)
+
+        dotnet_text = (REPO_ROOT / "agents" / "dotnet-backend.md").read_text(encoding="utf-8")
+        for token in ("context7_context7", "resolve-library-id", "query-docs"):
+            with self.subTest(agent="dotnet-backend.md", token=token):
+                self.assertIn(token, dotnet_text)
+
+        fe_text = (REPO_ROOT / "agents" / "frontend-mobile.md").read_text(encoding="utf-8")
+        for token in (
+            "context7_context7",
+            "mobbin_mobbin",
+            "list-sections",
+            "get-documentation",
+            "svelte-autofixer",
+            "modern-web-guidance",
+        ):
+            with self.subTest(agent="frontend-mobile.md", token=token):
+                self.assertIn(token, fe_text)
+
+        qa_text = (REPO_ROOT / "agents" / "qa-auditor.md").read_text(encoding="utf-8")
+        for token in ("svelte-autofixer", "chrome_devtools", "browse", "Silent Skip"):
+            with self.subTest(agent="qa-auditor.md", token=token):
+                self.assertIn(token, qa_text)
+
+        team_lead_text = (REPO_ROOT / "agents" / "team-lead.md").read_text(encoding="utf-8")
+        for token in ("mobbin_mobbin", "modern-web-guidance", "context7_context7", "svelte-autofixer", "chrome_devtools"):
+            with self.subTest(agent="team-lead.md", token=token):
+                self.assertIn(token, team_lead_text)
+
+        fe_skill_text = (
+            REPO_ROOT / "plugins" / "antigravity-sdlc" / "skills" / "frontend-mobile-patterns" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        for token in ("context7_context7", "mobbin_mobbin", "list-sections", "svelte-autofixer"):
+            with self.subTest(skill="frontend-mobile-patterns", token=token):
+                self.assertIn(token, fe_skill_text)
 
     def test_code_nav_thresholds_and_anti_stale_graphify_prompts(self) -> None:
         team_lead_text = (REPO_ROOT / "agents" / "team-lead.md").read_text(encoding="utf-8")
