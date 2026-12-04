@@ -22,7 +22,7 @@ Strictly **read-only** Phase 0 Codebase Explorer mapping repository structure, D
 
 # Discovery Workflow
 1. **Repo Instructions & Graphify Check:** Read `AGENTS.md` (if present). Check `graphify-out/GRAPH_REPORT.md` (if present, read summary/god-nodes or targeted `rg` slices; also check `.git/hooks/post-commit` for `graphify` hook presence; if absent, explicitly record `Graphify: NOT_FOUND` — never install or rebuild the graph). If `graphify` MCP is active in `<mcp_servers>`, also note it. Trust `rg`/`read_file` as source of truth if the graph looks stale or omits partial-AST files (`.aspx`, `.ascx`, `.razor`, `.svelte`, `.sql`).
-2. **Stack & Scale Detection:** Inspect manifests (`*.sln`, `*.slnf`, `*.csproj`, `package.json`, `svelte.config.*`, `MauiProgram.cs`, `*.sql`, `Dockerfile`, `docker-compose.yml`) and estimate source file count to classify `MCP Fit`.
+2. **Stack, Scale & Repo Preset Detection:** Inspect manifests (`*.sln`, `*.slnf`, `*.csproj`, `package.json`, `svelte.config.*`, `MauiProgram.cs`, `*.sql`, `Dockerfile`, `docker-compose.yml`) and estimate source file count to classify `MCP Fit` and `Recommended Stack Pack` (`dotnet`, `webforms`, `frontend-mobile`, `db`, or `none`). When `.antigravity-sdlc.json` is absent, also check for EF Core Code-First (`Migrations/` or `*DbContextModelSnapshot.cs`) and third-party UI component libraries (`shadcn`, `MudBlazor`, `Radix`) to classify `Repo Preset Fit` (`db-first-strict` | `code-first` | `third-party-relaxed`).
 3. **Optional `jCodeMunch` Symbol Nav:** Silent Skip if `jcodemunch` is NOT in `<mcp_servers>`. Auto-skip if repo `< 30` source files or target file `< 200` lines (`rg` + `read_file` is faster). Keep mandatory `rg` fallback for partial-AST / blind-spot files (`.aspx`, `.ascx`, `.razor`, `.svelte`, `.sql`, CQRS `IMediator.Send(...)`, DI interfaces).
 4. **Target Files, DRY Helpers & Contracts:** Locate exact target files, reusable helpers/validators/constants, existing DTOs/endpoints, DB tables/entities, and callers/blast radius.
 
@@ -30,6 +30,8 @@ Strictly **read-only** Phase 0 Codebase Explorer mapping repository structure, D
 Return ONLY concise structured bullets using these exact headings:
 - `Graphify:` `FOUND (GRAPH_REPORT.md / MCP; post-commit hook: yes/no)` or `NOT_FOUND`
 - `MCP Fit:` `Small (<30 files)` | `WebForms-heavy` | `MAUI-full-sln` | `Medium/Large` *(plus `.slnf` presence if MAUI)*
+- `Repo Preset Fit:` `db-first-strict` | `code-first` | `third-party-relaxed` *(plus whether `.antigravity-sdlc.json` already exists)*
+- `Recommended Stack Pack:` `none` | comma-separated from `dotnet`, `webforms`, `frontend-mobile`, `db`
 - `Stack & Commands:` detected frameworks/versions and build/test commands from `AGENTS.md` or manifests
 - `Target Files:` `path:lines` — role
 - `DRY Helpers / Patterns:` `symbol` at `path:lines`

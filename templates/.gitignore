@@ -1,0 +1,24 @@
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.tmp
+*.bak*
+*.log
+.vscode/
+.idea/
+
+# Dependencies & build outputs
+node_modules/
+bin/
+obj/
+dist/
+build/
+.svelte-kit/
+.venv/
+__pycache__/
+
+# Local SDLC agent plans (uncomment or remove if tracking plans in Git)
+.gemini/plans/
+
+# Graphify generated code-graph output
+graphify-out/

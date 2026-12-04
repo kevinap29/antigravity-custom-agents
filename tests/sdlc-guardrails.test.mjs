@@ -1,14 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   evaluateCommandLine,
   extractCommand,
   extractCwd,
+  handleStdinPayload,
   resolveRepoSdlcConfig,
 } from "../plugins/antigravity-sdlc/hooks/sdlc-guardrails.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const HOOK_SCRIPT_PATH = path.resolve(
+  __dirname,
+  "../plugins/antigravity-sdlc/hooks/sdlc-guardrails.mjs"
+);
 
 const featureBranchResolver = () => "feature/login";
 const mainBranchResolver = () => "main";
@@ -759,5 +768,144 @@ test("blocks inline SDLC_ALLOW_* self-bypass and honors host process.env overrid
     else process.env.SDLC_ALLOW_EF_MIGRATIONS = prevEf;
     if (prevDb === undefined) delete process.env.SDLC_ALLOW_DB_CLI;
     else process.env.SDLC_ALLOW_DB_CLI = prevDb;
+  }
+});
+
+test("resolves .antigravity-sdlc.json presets (db-first-strict, code-first, third-party-relaxed) and explicit overrides", () => {
+  const makeTempRepo = (configObj) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sdlc-preset-"));
+    fs.mkdirSync(path.join(dir, ".git"));
+    fs.writeFileSync(
+      path.join(dir, ".antigravity-sdlc.json"),
+      JSON.stringify(configObj),
+      "utf8"
+    );
+    return dir;
+  };
+
+  const dirs = [];
+  try {
+    // 1. db-first-strict
+    const strictDir = makeTempRepo({ preset: "db-first-strict" });
+    dirs.push(strictDir);
+    assert.deepEqual(resolveRepoSdlcConfig(strictDir), {
+      allowEfMigrations: false,
+      allowDirectDbCli: false,
+      dropdownPolicy: "strict",
+    });
+    assert.ok(evaluateCommandLine("dotnet ef migrations add Init", { cwd: strictDir }));
+
+    // 2. code-first
+    const codeFirstDir = makeTempRepo({ preset: "code-first" });
+    dirs.push(codeFirstDir);
+    assert.deepEqual(resolveRepoSdlcConfig(codeFirstDir), {
+      allowEfMigrations: true,
+      allowDirectDbCli: false,
+      dropdownPolicy: "strict",
+    });
+    assert.equal(evaluateCommandLine("dotnet ef migrations add Init", { cwd: codeFirstDir }), null);
+    assert.ok(evaluateCommandLine("sqlite3 app.db", { cwd: codeFirstDir }));
+
+    // 3. third-party-relaxed
+    const relaxedDir = makeTempRepo({ preset: "third-party-relaxed" });
+    dirs.push(relaxedDir);
+    assert.deepEqual(resolveRepoSdlcConfig(relaxedDir), {
+      allowEfMigrations: true,
+      allowDirectDbCli: false,
+      dropdownPolicy: "relaxed",
+    });
+    assert.equal(evaluateCommandLine("dotnet ef database update", { cwd: relaxedDir }), null);
+    assert.ok(evaluateCommandLine("psql -U postgres", { cwd: relaxedDir }));
+
+    // Git safety & destructive wipe remain strictly non-overridable under third-party-relaxed
+    assert.ok(
+      evaluateCommandLine("git push --force origin feature/x", {
+        cwd: relaxedDir,
+        branchResolver: featureBranchResolver,
+      })
+    );
+    assert.ok(
+      evaluateCommandLine("git push origin main", {
+        cwd: relaxedDir,
+        branchResolver: featureBranchResolver,
+      })
+    );
+    assert.ok(evaluateCommandLine("git reset --hard", { cwd: relaxedDir }));
+    assert.ok(evaluateCommandLine("rm -rf .", { cwd: relaxedDir }));
+    assert.ok(evaluateCommandLine("Remove-Item -Recurse -Force .", { cwd: relaxedDir }));
+
+    // 4. Explicit field overrides preset
+    const overrideDir = makeTempRepo({
+      preset: "third-party-relaxed",
+      allowEfMigrations: false,
+      allowDirectDbCli: ["sqlite3"],
+      dropdownPolicy: "off",
+    });
+    dirs.push(overrideDir);
+    assert.deepEqual(resolveRepoSdlcConfig(overrideDir), {
+      allowEfMigrations: false,
+      allowDirectDbCli: ["sqlite3"],
+      dropdownPolicy: "off",
+    });
+    assert.ok(evaluateCommandLine("dotnet ef migrations add Init", { cwd: overrideDir }));
+    assert.equal(evaluateCommandLine("sqlite3 local.db", { cwd: overrideDir }), null);
+    assert.ok(evaluateCommandLine("psql -U postgres", { cwd: overrideDir }));
+
+    // 5. Unknown preset fails closed to db-first-strict
+    const unknownDir = makeTempRepo({ preset: "yolo-disable-all" });
+    dirs.push(unknownDir);
+    assert.deepEqual(resolveRepoSdlcConfig(unknownDir), {
+      allowEfMigrations: false,
+      allowDirectDbCli: false,
+      dropdownPolicy: "strict",
+    });
+    assert.ok(evaluateCommandLine("dotnet ef migrations add Init", { cwd: unknownDir }));
+  } finally {
+    for (const dir of dirs) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("SDLC_GUARDRAIL_FAIL_CLOSED=1 denies malformed JSON stdin while default stays fail-open allow", () => {
+  const prev = process.env.SDLC_GUARDRAIL_FAIL_CLOSED;
+  try {
+    // Unit-level handleStdinPayload checks
+    delete process.env.SDLC_GUARDRAIL_FAIL_CLOSED;
+    assert.deepEqual(handleStdinPayload("{not-valid-json"), { decision: "allow" });
+    assert.deepEqual(handleStdinPayload(""), { decision: "allow" });
+
+    process.env.SDLC_GUARDRAIL_FAIL_CLOSED = "1";
+    const malformedRes = handleStdinPayload("{not-valid-json");
+    assert.equal(malformedRes.decision, "deny");
+    assert.match(malformedRes.reason, /SDLC_GUARDRAIL_FAIL_CLOSED=1/);
+
+    const emptyRes = handleStdinPayload("   ");
+    assert.equal(emptyRes.decision, "deny");
+    assert.match(emptyRes.reason, /SDLC_GUARDRAIL_FAIL_CLOSED=1/);
+
+    // Subprocess E2E verification via stdin
+    const envDefault = { ...process.env };
+    delete envDefault.SDLC_GUARDRAIL_FAIL_CLOSED;
+    const defaultRun = spawnSync(process.execPath, [HOOK_SCRIPT_PATH], {
+      input: "{broken-json",
+      encoding: "utf8",
+      env: envDefault,
+    });
+    assert.equal(defaultRun.status, 0);
+    assert.deepEqual(JSON.parse(defaultRun.stdout.trim()), { decision: "allow" });
+
+    const failClosedRun = spawnSync(process.execPath, [HOOK_SCRIPT_PATH], {
+      input: "{broken-json",
+      encoding: "utf8",
+      env: { ...process.env, SDLC_GUARDRAIL_FAIL_CLOSED: "1" },
+    });
+    assert.equal(failClosedRun.status, 0);
+    const parsedFailClosed = JSON.parse(failClosedRun.stdout.trim());
+    assert.equal(parsedFailClosed.decision, "deny");
+    assert.match(parsedFailClosed.reason, /Malformed JSON/);
+  } finally {
+    if (prev === undefined) delete process.env.SDLC_GUARDRAIL_FAIL_CLOSED;
+    else process.env.SDLC_GUARDRAIL_FAIL_CLOSED = prev;
   }
 });

@@ -61,6 +61,7 @@ EXPECTED_AGENTS=(
   "devops-release.md"
   "dotnet-backend.md"
   "frontend-mobile.md"
+  "fullstack-engineer.md"
   "pr-fixer.md"
   "qa-auditor.md"
   "team-lead.md"
@@ -72,10 +73,17 @@ EXPECTED_SDLC_FILES=(
   "plugin.json"
   "hooks.json"
   "hooks/sdlc-guardrails.mjs"
+  "hooks/lib/config.mjs"
+  "hooks/lib/parser.mjs"
+  "hooks/lib/rules-db.mjs"
+  "hooks/lib/rules-git.mjs"
+  "hooks/lib/rules-wipe.mjs"
   "rules/ENGINEERING_RULES.md"
   "rules/TEAM_LEAD_OPTIONAL_GATES.md"
   "scripts/verify-gate.mjs"
   "scripts/verify-gate.ps1"
+  "skills/db-sql-patterns/SKILL.md"
+  "skills/dotnet-cqrs-patterns/SKILL.md"
   "skills/dotnet-webforms-patterns/SKILL.md"
   "skills/frontend-mobile-patterns/SKILL.md"
   "skills/portainer-harbor-deploy/SKILL.md"
@@ -87,11 +95,25 @@ EXPECTED_RTK_FILES=(
   "rules/AGENTS.md"
 )
 
+CLI_MJS="${SCRIPT_DIR}/scripts/cli.mjs"
+if command -v node >/dev/null 2>&1 && [[ -f "${CLI_MJS}" ]]; then
+  cli_mjs_node="${CLI_MJS}"
+  if command -v cygpath >/dev/null 2>&1; then
+    cli_mjs_node="$(cygpath -m "${CLI_MJS}")"
+  fi
+  exec node "${cli_mjs_node}" verify "--ui-language=${UI_LANGUAGE}"
+fi
+
 CENTRAL_MEMORY_ENABLED=false
 QDRANT_MODE=""
+LITE_MODE=false
+ACTIVE_AGENTS=("${EXPECTED_AGENTS[@]}")
 if [[ -f "${ADDONS_PROFILE}" ]]; then
   if grep -Eq '"centralMemory"[[:space:]]*:[[:space:]]*true' "${ADDONS_PROFILE}"; then
     CENTRAL_MEMORY_ENABLED=true
+  fi
+  if grep -Eq '"liteMode"[[:space:]]*:[[:space:]]*true' "${ADDONS_PROFILE}"; then
+    LITE_MODE=true
   fi
   if grep -Eq '"qdrantMode"[[:space:]]*:[[:space:]]*"local"' "${ADDONS_PROFILE}"; then
     QDRANT_MODE="local"
@@ -99,6 +121,16 @@ if [[ -f "${ADDONS_PROFILE}" ]]; then
     QDRANT_MODE="localhost"
   elif grep -Eq '"qdrantMode"[[:space:]]*:[[:space:]]*"remote"' "${ADDONS_PROFILE}"; then
     QDRANT_MODE="remote"
+  fi
+  if grep -Eq '"installedStacks"[[:space:]]*:' "${ADDONS_PROFILE}"; then
+    ACTIVE_AGENTS=("code-explorer.md" "devops-release.md" "fullstack-engineer.md" "pr-fixer.md" "qa-auditor.md" "team-lead.md" "ui-prototyper.md")
+    for stack_pair in "dotnet:dotnet-backend.md" "webforms:webforms-legacy.md" "frontend-mobile:frontend-mobile.md" "db:db-engineer.md"; do
+      s_key="${stack_pair%%:*}"
+      s_file="${stack_pair#*:}"
+      if grep -Eq "\"${s_key}\"" "${ADDONS_PROFILE}"; then
+        ACTIVE_AGENTS+=("${s_file}")
+      fi
+    done
   fi
 fi
 
@@ -111,7 +143,11 @@ NC='\033[0m'
 ok_count=0
 warn_count=0
 fail_count=0
-total_required=$(( (${#EXPECTED_AGENTS[@]} * 2) + ${#EXPECTED_SDLC_FILES[@]} + ${#EXPECTED_RTK_FILES[@]} + 3 ))
+rtk_required=${#EXPECTED_RTK_FILES[@]}
+if [[ "${LITE_MODE}" == "true" ]]; then
+  rtk_required=0
+fi
+total_required=$(( (${#ACTIVE_AGENTS[@]} * 2) + ${#EXPECTED_SDLC_FILES[@]} + rtk_required + 3 ))
 if [[ "${CENTRAL_MEMORY_ENABLED}" == "true" ]]; then
   total_required=$((total_required + 4))
   if [[ "${QDRANT_MODE}" == "local" || "${QDRANT_MODE}" == "localhost" ]]; then
@@ -157,14 +193,14 @@ check_dir() {
   fi
 }
 
-echo -e "${CYAN}$(t "verify_step1" "${#EXPECTED_AGENTS[@]}")${NC}"
-for agent in "${EXPECTED_AGENTS[@]}"; do
+echo -e "${CYAN}$(t "verify_step1" "${#ACTIVE_AGENTS[@]}")${NC}"
+for agent in "${ACTIVE_AGENTS[@]}"; do
   check_file "${CONFIG_AGENTS_DIR}/${agent}" "config/agents/${agent}" || true
 done
 
 echo ""
-echo -e "${CYAN}$(t "verify_step2" "${#EXPECTED_AGENTS[@]}")${NC}"
-for agent in "${EXPECTED_AGENTS[@]}"; do
+echo -e "${CYAN}$(t "verify_step2" "${#ACTIVE_AGENTS[@]}")${NC}"
+for agent in "${ACTIVE_AGENTS[@]}"; do
   check_file "${ANTIGRAVITY_AGENTS_DIR}/${agent}" "antigravity/agents/${agent}" || true
 done
 
@@ -188,6 +224,9 @@ fi
 
 echo ""
 echo -e "${CYAN}$(t "verify_step4")${NC}"
+if [[ "${LITE_MODE}" == "true" ]]; then
+  echo -e "  ${YELLOW}$(t "verify_rtk_lite_skip")${NC}"
+else
 for rtk_file in "${EXPECTED_RTK_FILES[@]}"; do
   check_file "${CONFIG_RTK_DIR}/${rtk_file}" "config/plugins/rtk/${rtk_file}" || true
 done
@@ -197,6 +236,7 @@ if command -v rtk >/dev/null 2>&1; then
 else
   echo -e "  ${YELLOW}$(t "verify_rtk_warn_unix")${NC}"
   warn_count=$((warn_count + 1))
+fi
 fi
 
 echo ""

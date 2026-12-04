@@ -39,14 +39,19 @@ jobs:
         run: |
           python -m py_compile mcp/central_memory_mcp.py
 
-      - name: Check Node.js hooks and gate script syntax (.mjs)
+      - name: Check Node.js hooks, CLI, and gate script syntax (.mjs)
         run: |
           node --check plugins/antigravity-sdlc/hooks/sdlc-guardrails.mjs
+          for libfile in plugins/antigravity-sdlc/hooks/lib/*.mjs; do
+            node --check "$libfile"
+          done
           node --check plugins/antigravity-sdlc/scripts/verify-gate.mjs
+          node --check scripts/cli.mjs
+          node --check scripts/export-agents.mjs
 
-      - name: Run Node.js unit tests (guardrails, verify-gate & i18n CLI)
+      - name: Run Node.js unit tests (guardrails, verify-gate, i18n CLI, cli & export-agents)
         run: |
-          node --test tests/sdlc-guardrails.test.mjs tests/verify-gate.test.mjs tests/i18n-cli.test.mjs
+          node --test tests/sdlc-guardrails.test.mjs tests/verify-gate.test.mjs tests/i18n-cli.test.mjs tests/cli.test.mjs tests/export-agents.test.mjs
 
       - name: Run Python MCP & rule-drift unit tests
         run: |
@@ -63,6 +68,7 @@ jobs:
               "plugins/antigravity-sdlc/plugin.json",
               "plugins/rtk/hooks.json",
               "plugins/rtk/plugin.json",
+              "scripts/i18n.catalog.json",
           ]
 
           errors = 0
@@ -168,9 +174,9 @@ jobs:
 
           if ($hasErrors) { exit 1 }
 
-      - name: Run Node.js unit tests (guardrails, verify-gate & i18n CLI)
+      - name: Run Node.js unit tests (guardrails, verify-gate, i18n CLI, cli & export-agents)
         shell: pwsh
-        run: node --test tests/sdlc-guardrails.test.mjs tests/verify-gate.test.mjs tests/i18n-cli.test.mjs
+        run: node --test tests/sdlc-guardrails.test.mjs tests/verify-gate.test.mjs tests/i18n-cli.test.mjs tests/cli.test.mjs tests/export-agents.test.mjs
 
       - name: Run Python MCP & rule-drift unit tests
         shell: pwsh

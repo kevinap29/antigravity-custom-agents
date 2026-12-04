@@ -13,6 +13,7 @@ Panduan cepat contoh prompt nyata untuk memicu masing-masing agent dan workflow 
 Gunakan Main Agent `team-lead` saat membangun fitur end-to-end agar discovery (`code-explorer`), perencanaan, backend, frontend, dan QA terkoordinasi otomatis.
 - Default untuk **Lane 2/3** adalah **`30-70`** (hemat token orchestrator).
 - Tambahkan **`rasio 50-50`** untuk refactor sensitif (auth, transaksi DB, legacy tricky) agar `team-lead` ikut membaca file inti secara langsung bersama `code-explorer`.
+- Tambahkan **`express`** (atau **`gas`**) jika requirement, endpoint/field, dan scope UI sudah eksplisit serta tidak ambigu (tanpa perubahan destruktif/breaking) agar `team-lead` langsung menggabungkan Phase 0 planning + eksekusi tanpa berhenti di Ambiguity Gate.
 
 ```text
 @team-lead Saya ingin menambah fitur Manajemen Shift Karyawan (rasio 30-70):
@@ -21,6 +22,12 @@ Gunakan Main Agent `team-lead` saat membangun fitur end-to-end agar discovery (`
 - Frontend (SvelteKit + Tailwind): halaman `/shifts` dengan modal form tambah/edit.
 Tolong buat plan dulu di .gemini/plans/, lalu delegasikan implementasi dan akhiri dengan QA review.
 ```
+
+- **Mode Express / Auto-Proceed (`express` / `gas`):**
+  ```text
+  @team-lead gas: Tambahkan field opsional `notes` (maks 250 karakter, nullable string) ke `POST/PUT /api/shifts` dan modal form `/shifts` yang sudah ada.
+  Tidak perlu ubah skema DB (kolom sudah tersedia). Langsung jalan dari planning ke implementasi lalu tutup dengan QA.
+  ```
 
 ---
 

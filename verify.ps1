@@ -59,6 +59,7 @@ $expectedAgents = @(
     "devops-release.md",
     "dotnet-backend.md",
     "frontend-mobile.md",
+    "fullstack-engineer.md",
     "pr-fixer.md",
     "qa-auditor.md",
     "team-lead.md",
@@ -70,14 +71,28 @@ $expectedSdlcFiles = @(
     "plugin.json",
     "hooks.json",
     "hooks\sdlc-guardrails.mjs",
+    "hooks\lib\config.mjs",
+    "hooks\lib\parser.mjs",
+    "hooks\lib\rules-db.mjs",
+    "hooks\lib\rules-git.mjs",
+    "hooks\lib\rules-wipe.mjs",
     "rules\ENGINEERING_RULES.md",
     "rules\TEAM_LEAD_OPTIONAL_GATES.md",
     "scripts\verify-gate.mjs",
     "scripts\verify-gate.ps1",
+    "skills\db-sql-patterns\SKILL.md",
+    "skills\dotnet-cqrs-patterns\SKILL.md",
     "skills\dotnet-webforms-patterns\SKILL.md",
     "skills\frontend-mobile-patterns\SKILL.md",
     "skills\portainer-harbor-deploy\SKILL.md"
 )
+
+$nodeCmdPre = Get-Command node -ErrorAction SilentlyContinue
+$cliMjs = Join-Path $scriptRoot "scripts\cli.mjs"
+if (($null -ne $nodeCmdPre) -and (Test-Path -LiteralPath $cliMjs)) {
+    & $nodeCmdPre.Source $cliMjs verify "--ui-language=$resolvedUiLanguage"
+    exit $LASTEXITCODE
+}
 
 $expectedRtkFiles = @(
     "plugin.json",
@@ -88,11 +103,29 @@ $expectedRtkFiles = @(
 $centralMemoryEnabled = $false
 $sshTunnelEnabled = $false
 $qdrantMode = ""
+$liteMode = $false
+$stackAgentByPack = @{
+    "dotnet"          = "dotnet-backend.md"
+    "webforms"        = "webforms-legacy.md"
+    "frontend-mobile" = "frontend-mobile.md"
+    "db"              = "db-engineer.md"
+}
+$activeAgents = @($expectedAgents)
 if (Test-Path $addonsProfilePath) {
     try {
         $addons = Get-Content -Path $addonsProfilePath -Raw -Encoding UTF8 | ConvertFrom-Json
         $centralMemoryEnabled = ($addons.centralMemory -eq $true)
         $sshTunnelEnabled = ($addons.sshTunnel -eq $true)
+        $liteMode = ($addons.liteMode -eq $true)
+        if ($null -ne $addons.installedStacks) {
+            $coreSet = @("code-explorer.md", "devops-release.md", "fullstack-engineer.md", "pr-fixer.md", "qa-auditor.md", "team-lead.md", "ui-prototyper.md")
+            $filtered = @($coreSet)
+            foreach ($s in @($addons.installedStacks)) {
+                $sn = ([string]$s).Trim().ToLowerInvariant()
+                if ($stackAgentByPack.ContainsKey($sn)) { $filtered += $stackAgentByPack[$sn] }
+            }
+            $activeAgents = @($filtered | Sort-Object -Unique)
+        }
         if ($null -ne $addons.qdrantMode) {
             $qdrantMode = ([string]$addons.qdrantMode).ToLowerInvariant()
         } elseif ($centralMemoryEnabled -and $sshTunnelEnabled) {
@@ -106,7 +139,8 @@ if (Test-Path $addonsProfilePath) {
 $okCount = 0
 $warnCount = 0
 $failCount = 0
-$totalRequired = ($expectedAgents.Count * 2) + $expectedSdlcFiles.Count + $expectedRtkFiles.Count + 3
+$rtkRequired = if ($liteMode) { 0 } else { $expectedRtkFiles.Count }
+$totalRequired = ($activeAgents.Count * 2) + $expectedSdlcFiles.Count + $rtkRequired + 3
 if ($centralMemoryEnabled) {
     $totalRequired += 4
     if ($qdrantMode -eq "local" -or $qdrantMode -eq "localhost") {
@@ -151,14 +185,14 @@ function Test-BundleDir {
     return $true
 }
 
-Write-Host (Get-I18nText -Key "verify_step1" -Args @($expectedAgents.Count)) -ForegroundColor Cyan
-foreach ($agent in $expectedAgents) {
+Write-Host (Get-I18nText -Key "verify_step1" -Args @($activeAgents.Count)) -ForegroundColor Cyan
+foreach ($agent in $activeAgents) {
     $path = Join-Path $configAgentsDir $agent
     if (Test-BundleFile -Path $path -Label "config\agents\$agent") { $okCount++ } else { $failCount++ }
 }
 
-Write-Host ("`n" + (Get-I18nText -Key "verify_step2" -Args @($expectedAgents.Count))) -ForegroundColor Cyan
-foreach ($agent in $expectedAgents) {
+Write-Host ("`n" + (Get-I18nText -Key "verify_step2" -Args @($activeAgents.Count))) -ForegroundColor Cyan
+foreach ($agent in $activeAgents) {
     $path = Join-Path $antigravityAgentsDir $agent
     if (Test-BundleFile -Path $path -Label "antigravity\agents\$agent") { $okCount++ } else { $failCount++ }
 }
@@ -187,6 +221,9 @@ if ($null -ne $nodeCmd) {
 }
 
 Write-Host ("`n" + (Get-I18nText -Key "verify_step4")) -ForegroundColor Cyan
+if ($liteMode) {
+    Write-Host (Get-I18nText -Key "verify_rtk_lite_skip") -ForegroundColor DarkYellow
+} else {
 foreach ($rtkFile in $expectedRtkFiles) {
     $path = Join-Path $configRtkDir $rtkFile
     if (Test-BundleFile -Path $path -Label "config\plugins\rtk\$rtkFile") { $okCount++ } else { $failCount++ }
@@ -198,6 +235,7 @@ if ($null -ne $rtkCmd) {
 } else {
     Write-Host (Get-I18nText -Key "verify_rtk_warn_win") -ForegroundColor Yellow
     $warnCount++
+}
 }
 
 Write-Host ("`n" + (Get-I18nText -Key "verify_step5")) -ForegroundColor Cyan

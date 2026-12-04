@@ -708,7 +708,7 @@ class RuleConsistencyTests(unittest.TestCase):
 
     def test_agent_frontmatter_names_match_filenames_and_count(self) -> None:
         agent_files = sorted((REPO_ROOT / "agents").glob("*.md"))
-        self.assertEqual(len(agent_files), 10)
+        self.assertEqual(len(agent_files), 11)
 
         for agent_file in agent_files:
             with self.subTest(agent=agent_file.name):
@@ -753,6 +753,7 @@ class RuleConsistencyTests(unittest.TestCase):
             "dotnet-backend",
             "webforms-legacy",
             "frontend-mobile",
+            "fullstack-engineer",
             "devops-release",
             "qa-auditor",
         }
@@ -812,6 +813,7 @@ class RuleConsistencyTests(unittest.TestCase):
             "pr-fixer.md",
             "dotnet-backend.md",
             "frontend-mobile.md",
+            "fullstack-engineer.md",
             "ui-prototyper.md",
             "devops-release.md",
         ):
@@ -926,7 +928,7 @@ class RuleConsistencyTests(unittest.TestCase):
 
     def test_installer_verifier_and_uninstaller_agent_lists_match_repo(self) -> None:
         expected_files = sorted(p.name for p in (REPO_ROOT / "agents").glob("*.md"))
-        self.assertEqual(len(expected_files), 10)
+        self.assertEqual(len(expected_files), 11)
 
         script_specs = [
             ("verify.ps1", r"\$expectedAgents\s*=\s*@\((.*?)\)"),
@@ -941,6 +943,48 @@ class RuleConsistencyTests(unittest.TestCase):
                 self.assertIsNotNone(match, f"Could not locate agent array in {filename}")
                 listed = sorted(re.findall(r'"([^"]+\.md)"', match.group(1)))
                 self.assertEqual(listed, expected_files)
+
+    def test_core_fallback_skills_and_phase0_preset_stack_pack_gates(self) -> None:
+        skills_root = REPO_ROOT / "plugins" / "antigravity-sdlc" / "skills"
+        expected_skills = {
+            "dotnet-webforms-patterns",
+            "frontend-mobile-patterns",
+            "portainer-harbor-deploy",
+            "dotnet-cqrs-patterns",
+            "db-sql-patterns",
+        }
+        actual_skills = {p.parent.name for p in skills_root.glob("*/SKILL.md")}
+        self.assertEqual(actual_skills, expected_skills)
+
+        for fallback_skill in ("dotnet-cqrs-patterns", "db-sql-patterns"):
+            skill_path = skills_root / fallback_skill / "SKILL.md"
+            self.assertTrue(skill_path.is_file(), f"Missing fallback skill: {skill_path}")
+            line_count = len(skill_path.read_text(encoding="utf-8").splitlines())
+            self.assertLessEqual(
+                line_count,
+                120,
+                f"{fallback_skill}/SKILL.md should stay <= 120 lines (got {line_count})",
+            )
+
+        optional_gates_text = (
+            REPO_ROOT / "plugins" / "antigravity-sdlc" / "rules" / "TEAM_LEAD_OPTIONAL_GATES.md"
+        ).read_text(encoding="utf-8")
+        for token in (
+            "Repo Preset Offer Gate",
+            "code-first",
+            "third-party-relaxed",
+            "Stack-Pack Missing-Offer Gate",
+            "-AddStacks",
+            "--add-stacks",
+            "fullstack-engineer",
+            "new chat session",
+        ):
+            with self.subTest(optional_gates_token=token):
+                self.assertIn(token, optional_gates_text)
+
+        explorer_text = (REPO_ROOT / "agents" / "code-explorer.md").read_text(encoding="utf-8")
+        self.assertIn("Repo Preset Fit:", explorer_text)
+        self.assertIn("Recommended Stack Pack:", explorer_text)
 
 
 if __name__ == "__main__":

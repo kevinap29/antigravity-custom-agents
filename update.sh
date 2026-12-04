@@ -10,6 +10,12 @@ WITH_MEMORY=false
 QDRANT_MODE=""
 RESPONSE_LANGUAGE=""
 UI_LANGUAGE=""
+LITE=false
+LITE_SET=false
+STACKS=""
+STACKS_SET=false
+ADD_STACKS=""
+ADD_STACKS_SET=false
 
 for arg in "$@"; do
   case "$arg" in
@@ -35,8 +41,20 @@ for arg in "$@"; do
         exit 1
       fi
       ;;
+    --lite)
+      LITE=true
+      LITE_SET=true
+      ;;
+    --stacks=*)
+      STACKS="${arg#*=}"
+      STACKS_SET=true
+      ;;
+    --add-stacks=*)
+      ADD_STACKS="${arg#*=}"
+      ADD_STACKS_SET=true
+      ;;
     -h|--help)
-      echo "Usage: bash update.sh [--gemini-mode=skip|prompt|overwrite|merge] [--with-security-tools] [--with-memory] [--qdrant-mode=local|localhost|remote] [--response-language=<lang>] [--ui-language=en|id]"
+      echo "Usage: bash update.sh [--gemini-mode=skip|prompt|overwrite|merge] [--lite] [--stacks=all|none|dotnet,webforms,frontend-mobile,db] [--add-stacks=dotnet,webforms,frontend-mobile,db] [--with-security-tools] [--with-memory] [--qdrant-mode=local|localhost|remote] [--response-language=<lang>] [--ui-language=en|id]"
       exit 0
       ;;
     *)
@@ -92,9 +110,31 @@ else
   echo "$(t "update_no_git")"
 fi
 
+SAVED_LITE=false
+SAVED_STACKS="all"
 if [[ -f "${ADDONS_PROFILE}" ]]; then
   if grep -Eq '"centralMemory"[[:space:]]*:[[:space:]]*true' "${ADDONS_PROFILE}"; then
     WITH_MEMORY=true
+  fi
+  if grep -Eq '"liteMode"[[:space:]]*:[[:space:]]*true' "${ADDONS_PROFILE}"; then
+    SAVED_LITE=true
+  fi
+  if grep -Eq '"installedStacks"[[:space:]]*:' "${ADDONS_PROFILE}" && command -v node >/dev/null 2>&1; then
+    addons_node_path="${ADDONS_PROFILE}"
+    if command -v cygpath >/dev/null 2>&1; then
+      addons_node_path="$(cygpath -m "${ADDONS_PROFILE}")"
+    fi
+    SAVED_STACKS="$(node -e '
+      const fs = require("fs");
+      try {
+        const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+        if (Array.isArray(d.installedStacks)) {
+          process.stdout.write(d.installedStacks.length > 0 ? d.installedStacks.join(",") : "none");
+        } else {
+          process.stdout.write("all");
+        }
+      } catch { process.stdout.write("all"); }
+    ' "${addons_node_path}")"
   fi
   if [[ -z "${QDRANT_MODE}" && "${WITH_MEMORY}" == "true" ]]; then
     if grep -Eq '"qdrantMode"[[:space:]]*:[[:space:]]*"localhost"' "${ADDONS_PROFILE}"; then
@@ -111,18 +151,53 @@ if [[ -f "${ADDONS_PROFILE}" ]]; then
       RESPONSE_LANGUAGE="${saved_lang}"
     fi
   fi
-  echo "$(t "update_addons_found" "uiLanguage=${UI_LANGUAGE}, responseLanguage=${RESPONSE_LANGUAGE:-English}, centralMemory=${WITH_MEMORY}, qdrantMode=${QDRANT_MODE:-null}")"
+  echo "$(t "update_addons_found" "uiLanguage=${UI_LANGUAGE}, responseLanguage=${RESPONSE_LANGUAGE:-English}, centralMemory=${WITH_MEMORY}, qdrantMode=${QDRANT_MODE:-null}, liteMode=${SAVED_LITE}, stacks=${SAVED_STACKS}")"
 fi
 
 if [[ -z "${RESPONSE_LANGUAGE}" ]]; then
   RESPONSE_LANGUAGE="English"
 fi
 
-INSTALL_ARGS=("--gemini-mode=${GEMINI_MD_MODE}" "--response-language=${RESPONSE_LANGUAGE}" "--ui-language=${UI_LANGUAGE}" "--non-interactive")
+EFFECTIVE_LITE="${LITE}"
+if [[ "${STACKS_SET}" == "true" ]]; then
+  EFFECTIVE_STACKS="${STACKS}"
+elif [[ "${LITE_SET}" == "true" ]]; then
+  EFFECTIVE_STACKS="none"
+else
+  EFFECTIVE_STACKS="${SAVED_STACKS}"
+  EFFECTIVE_LITE="${SAVED_LITE}"
+fi
+
+if [[ "${ADD_STACKS_SET}" == "true" ]]; then
+  if command -v node >/dev/null 2>&1; then
+    cli_mjs_path="${SCRIPT_DIR}/scripts/cli.mjs"
+    if command -v cygpath >/dev/null 2>&1; then
+      cli_mjs_path="$(cygpath -m "${cli_mjs_path}")"
+    fi
+    EFFECTIVE_STACKS="$(node --input-type=module -e '
+      import { pathToFileURL } from "node:url";
+      const { parseStacks, ALL_STACKS } = await import(pathToFileURL(process.argv[1]).href);
+      const base = parseStacks(process.argv[2]);
+      const add = parseStacks(process.argv[3]);
+      const merged = new Set([...base, ...add]);
+      const out = ALL_STACKS.filter(s => merged.has(s));
+      process.stdout.write(out.length > 0 ? out.join(",") : "none");
+    ' "${cli_mjs_path}" "${EFFECTIVE_STACKS}" "${ADD_STACKS}")"
+  elif [[ "${EFFECTIVE_STACKS}" == "none" || -z "${EFFECTIVE_STACKS}" ]]; then
+    EFFECTIVE_STACKS="${ADD_STACKS}"
+  elif [[ "${EFFECTIVE_STACKS}" != "all" ]]; then
+    EFFECTIVE_STACKS="${EFFECTIVE_STACKS},${ADD_STACKS}"
+  fi
+fi
+
+INSTALL_ARGS=("--gemini-mode=${GEMINI_MD_MODE}" "--response-language=${RESPONSE_LANGUAGE}" "--ui-language=${UI_LANGUAGE}" "--stacks=${EFFECTIVE_STACKS}" "--non-interactive")
+if [[ "${EFFECTIVE_LITE}" == "true" ]]; then
+  INSTALL_ARGS+=("--lite")
+fi
 if [[ "${WITH_SECURITY_TOOLS}" == "true" ]]; then
   INSTALL_ARGS+=("--with-security-tools")
 fi
-if [[ "${WITH_MEMORY}" == "true" ]]; then
+if [[ "${WITH_MEMORY}" == "true" && "${EFFECTIVE_LITE}" != "true" ]]; then
   INSTALL_ARGS+=("--with-memory")
   if [[ -n "${QDRANT_MODE}" ]]; then
     INSTALL_ARGS+=("--qdrant-mode=${QDRANT_MODE}")

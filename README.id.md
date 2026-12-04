@@ -11,7 +11,7 @@
 [![RTK](https://img.shields.io/badge/RTK-Token%20Optimizer-10B981?style=flat-square)](https://github.com/rtk-ai/rtk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
-Koleksi siap pakai berisi **10 Custom Agents**, **2 Plugin Modular (`antigravity-sdlc` bundle + `rtk` Token Optimizer)**, **Deterministic Quality/Security Gate**, **Central Memory MCP Opsional (Qdrant)**, dan **Personal Developer Profile ramping (`GEMINI.md`)** untuk **Antigravity / Gemini CLI**. Dirancang untuk alur kerja SDLC full-stack (.NET Core/CQRS, Legacy ASP.NET WebForms, SvelteKit, .NET MAUI Hybrid Blazor, SQLite/SQL Server, hingga Docker/Portainer/Harbor VPS).
+Koleksi siap pakai berisi **11 Custom Agents** (7 Core + 4 Stack Add-on packs opsional), **2 Plugin Modular (`antigravity-sdlc` bundle + `rtk` Token Optimizer)**, **Deterministic Quality/Security Gate**, **Central Memory MCP Opsional (Qdrant)**, **Exporter Lintas IDE**, dan **Personal Developer Profile ramping (`GEMINI.md`)** untuk **Antigravity / Gemini CLI**. Dirancang untuk alur kerja SDLC full-stack (.NET Core/CQRS, Legacy ASP.NET WebForms, SvelteKit, .NET MAUI Hybrid Blazor, SQLite/SQL Server, ekosistem umum via `fullstack-engineer`, hingga Docker/Portainer/Harbor VPS).
 
 ---
 
@@ -37,9 +37,9 @@ chmod +x install.sh && ./install.sh
 
 ## ✨ Fitur Utama (Upgrade v2.1 — Modular Plugin Bundle)
 
-- **10 Custom Agents Terstruktur:** Terdiri dari 2 Main Agent (`team-lead` & `pr-fixer`) dan 8 Subagent spesialis domain (termasuk read-only `code-explorer` di model `flash`).
+- **11 Custom Agents Terstruktur (7 Core + 4 Stack Packs):** Terdiri dari 2 Main Agent (`team-lead` & `pr-fixer`), 5 Core Subagent (termasuk read-only `code-explorer` di `flash` dan generalist `fullstack-engineer`), plus 4 Stack Add-on Specialist opsional (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`).
 - **Plugin Modular `antigravity-sdlc` (`plugins/antigravity-sdlc/`):**
-  - **3 Domain Skills Terbundel (`skills/`):** Pola siap pakai (WebForms, SvelteKit/MAUI, Portainer/Harbor) dikemas rapi di dalam plugin.
+  - **5 Core Domain Skills Terbundel (`skills/`):** Pola footgun siap pakai (`dotnet-webforms-patterns`, `frontend-mobile-patterns`, `portainer-harbor-deploy`, `dotnet-cqrs-patterns`, `db-sql-patterns`) selalu ikut di Core agar `fullstack-engineer` tetap punya guardrail saat specialist add-on belum diinstal.
   - **Engineering Rules Auto-Update (`rules/ENGINEERING_RULES.md`):** Aturan statis (DB-first, Git branching, Searchable Dropdown, DRY/KISS, Zero Regression, Doc Sync, PowerShell & RTK) tinggal di plugin sehingga `update` otomatis menyinkronkannya tanpa menyentuh `GEMINI.md` pribadi Anda.
   - **Deterministic `PreToolUse` Guardrails (`hooks/sdlc-guardrails.mjs`):** Hook Node.js zero-dependency yang memblokir `git push` ke `main`/`master`/`develop`, eksekusi langsung CLI DB (`sqlcmd`, `sqlite3`, `psql`, `mysql`), dan migrasi EF Core Code-First (`dotnet ef migrations` / `dotnet ef database update`), dengan opsi opt-out per-repo yang fail-closed via `.antigravity-sdlc.json` atau `AGENTS.md` (proteksi git/destruktif tetap tidak bisa di-override). Otomatis dinonaktifkan dengan aman jika `node` belum terpasang.
 - **Plugin RTK Independen (`plugins/rtk/`):** Plugin 3rd-party penghemat token (`rtk hook antigravity`) dipisahkan agar bisa diaktifkan/update secara independen.
@@ -60,47 +60,56 @@ chmod +x install.sh && ./install.sh
 
 ```text
 antigravity-custom-agents/
-├── agents/                     # 10 definisi custom agent (.md, English token-efficient)
-│   ├── team-lead.md            # Main Agent: Arsitek SDLC, Ratio Gate & Koordinator
-│   ├── pr-fixer.md             # Main Agent: Auto-fixer PR/AI code review
-│   ├── code-explorer.md        # Subagent: Read-only discovery Phase 0 (flash)
-│   ├── dotnet-backend.md       # Subagent: Backend C# / .NET Core / CQRS
-│   ├── webforms-legacy.md      # Subagent: Legacy .NET Framework / ASP.NET WebForms
-│   ├── frontend-mobile.md      # Subagent: SvelteKit & .NET MAUI Hybrid Blazor
-│   ├── db-engineer.md          # Subagent: SQLite (WAL) & SQL Server (T-SQL)
-│   ├── devops-release.md       # Subagent: Git, CI/CD, Docker/Portainer/Harbor, VPS
-│   ├── ui-prototyper.md        # Subagent: Prototyping UI HTML + Package Alignment
-│   └── qa-auditor.md           # Subagent: Auditor kualitas kode, build, security & parity
+├── agents/                     # 11 definisi custom agent (.md, English token-efficient)
+│   ├── team-lead.md            # Main Agent (Core): Arsitek SDLC, Ratio/Express Gate & Koordinator
+│   ├── pr-fixer.md             # Main Agent (Core): Auto-fixer PR/AI code review
+│   ├── code-explorer.md        # Core Subagent: Read-only discovery Phase 0 (flash)
+│   ├── fullstack-engineer.md   # Core Subagent: Generalist convention-driven + SKILL.md on-demand
+│   ├── dotnet-backend.md       # Stack Pack (dotnet): Backend C# / .NET Core / CQRS
+│   ├── webforms-legacy.md      # Stack Pack (webforms): Legacy .NET Framework / ASP.NET WebForms
+│   ├── frontend-mobile.md      # Stack Pack (frontend-mobile): SvelteKit & .NET MAUI Hybrid Blazor
+│   ├── db-engineer.md          # Stack Pack (db): SQLite (WAL) & SQL Server (T-SQL)
+│   ├── devops-release.md       # Core Subagent: Git, CI/CD, Docker/Portainer/Harbor, VPS
+│   ├── ui-prototyper.md        # Core Subagent: Prototyping UI HTML + Package Alignment
+│   └── qa-auditor.md           # Core Subagent: Auditor kualitas kode, build, security & parity
 ├── plugins/                    # 2 plugin Antigravity independen
 │   ├── antigravity-sdlc/       # Bundle SDLC modular (skills, rules, PreToolUse guardrails)
 │   │   ├── plugin.json         # Metadata plugin (v2.1.0)
 │   │   ├── hooks.json          # Konfigurasi hook PreToolUse (path di-resolve saat install)
 │   │   ├── hooks/
-│   │   │   └── sdlc-guardrails.mjs # Guardrail Node.js (protected branch, DB CLI, EF migrations)
+│   │   │   ├── sdlc-guardrails.mjs # Entrypoint guardrail (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
+│   │   │   └── lib/            # Modul parser, preset config, rules git/db/wipe
 │   │   ├── rules/
 │   │   │   ├── ENGINEERING_RULES.md # Aturan engineering statis (auto-update)
-│   │   │   └── TEAM_LEAD_OPTIONAL_GATES.md # Gate opsional Graphify, MCP Fit & Central Memory (on-demand)
+│   │   │   └── TEAM_LEAD_OPTIONAL_GATES.md # Gate opsional Graphify, MCP Fit, Preset, Stack-Pack & Memory
 │   │   ├── scripts/
 │   │   │   ├── verify-gate.mjs # Deterministic build/test + security gate lintas-platform
 │   │   │   └── verify-gate.ps1 # Wrapper PowerShell backward-compatible untuk verify-gate.mjs
-│   │   └── skills/             # 3 domain skills terbundel
+│   │   └── skills/             # 5 Core domain skills terbundel
 │   │       ├── dotnet-webforms-patterns/SKILL.md
 │   │       ├── frontend-mobile-patterns/SKILL.md
-│   │       └── portainer-harbor-deploy/SKILL.md
+│   │       ├── portainer-harbor-deploy/SKILL.md
+│   │       ├── dotnet-cqrs-patterns/SKILL.md
+│   │       └── db-sql-patterns/SKILL.md
 │   └── rtk/                    # Plugin RTK token optimizer independen
 │       ├── plugin.json         # Metadata plugin RTK
 │       ├── hooks.json          # PreToolUse hook (rtk hook antigravity)
 │       └── rules/AGENTS.md     # Aturan penggunaan & recovery output RTK
-├── scripts/                    # Helper i18n CLI & skrip SSH Tunnel opsional
-│   ├── i18n.ps1                # Katalog pesan EN/ID & resolver (PowerShell)
-│   ├── i18n.sh                 # Katalog pesan EN/ID & resolver (Bash 3.2+)
+├── scripts/                    # Unified CLI, SSOT i18n, Exporter Lintas IDE & SSH Tunnel
+│   ├── cli.mjs                 # Unified Node.js lifecycle CLI (--lite, --stacks, --add-stacks)
+│   ├── export-agents.mjs       # Exporter lintas IDE (Claude Code, Cursor, Codex AGENTS.md)
+│   ├── i18n.catalog.json       # Katalog pesan EN/ID kanonis (Single Source of Truth)
+│   ├── i18n.ps1                # Loader & resolver i18n (PowerShell)
+│   ├── i18n.sh                 # Loader & resolver i18n (Bash 3.2+)
 │   ├── qdrant-tunnel.ps1       # Auto-reconnecting SSH tunnel (env/param-based)
 │   └── qdrant-tunnel-hidden.vbs# Launcher hidden Task Scheduler (%USERPROFILE%)
 ├── tests/                      # Unit test otomatis & rule-drift (node --test + unittest)
-│   ├── sdlc-guardrails.test.mjs # Regression test hook guardrail
-│   ├── verify-gate.test.mjs     # Test monorepo & deteksi stack verify-gate
-│   ├── i18n-cli.test.mjs        # Test paritas EN/ID & E2E headless CLI i18n
-│   └── test_central_memory_mcp.py # Test Central Memory MCP + konsistensi rule
+│   ├── sdlc-guardrails.test.mjs # Regression test hook guardrail, preset & fail-closed
+│   ├── verify-gate.test.mjs     # Test monorepo, extra stack, custom command & plan hygiene
+│   ├── i18n-cli.test.mjs        # Test paritas katalog EN/ID & E2E headless CLI i18n
+│   ├── cli.test.mjs             # Test E2E CLI --lite / --stacks / --add-stacks
+│   ├── export-agents.test.mjs   # Test unit & CLI exporter lintas IDE
+│   └── test_central_memory_mcp.py # Test Central Memory MCP + konsistensi rule/agent
 ├── mcp/                        # Central Memory MCP Server (Opsional)
 │   ├── central_memory_mcp.py   # MCP Qdrant + fastembed (staleness struktural blueprint)
 │   └── requirements.txt        # Dependensi Python (qdrant-client[fastembed], fastmcp)
@@ -109,6 +118,7 @@ antigravity-custom-agents/
 │   └── ARCHITECTURE_NOTES.md
 ├── templates/                  # Starter template (proyek & profil pribadi)
 │   ├── .antigravityignore      # Ignore rule hemat token (bin/, obj/, node_modules/, dll.)
+│   ├── .gitignore              # Starter .gitignore (.gemini/plans/, graphify-out/, build dirs)
 │   ├── AGENTS.md               # Template instruksi & konvensi proyek
 │   └── GEMINI.md               # Template Personal Developer Profile (dipasang ke ~/.gemini/)
 ├── CHEATSHEET.md / .id.md      # Contoh prompt nyata (English & Bahasa Indonesia)
@@ -123,28 +133,31 @@ antigravity-custom-agents/
 └── README.md / README.id.md    # Dokumentasi bilingual (English & Bahasa Indonesia)
 ```
 
-### Daftar Custom Agents (10 Agent)
+### Daftar Custom Agents (11 Agent: 7 Core + 4 Stack Packs)
 
 | Agent | Peran | Tugas Utama |
 | :--- | :--- | :--- |
-| `team-lead` | **Main Agent** | Perencanaan terisolasi per fitur, 5-Lane Matrix, Delegation Ratio Profiles (`30-70` / `50-50`) + Pushback Gate, tawaran setup Graphify, Contract Freeze Gate, dan Progressive Model Escalation. |
-| `pr-fixer` | **Main Agent** | Single-agent hemat kuota untuk eksekusi perbaikan komentar AI Code Review / PR bot secara presisi serta membuat draft balasan markdown. |
-| `code-explorer` | Subagent | Discovery Phase 0 read-only (`flash`) untuk deteksi stack, cek Graphify, file target, helper DRY, dan ringkasan padat (`<= 60` baris). |
-| `dotnet-backend` | Subagent | Pengembangan backend C#, .NET Core / .NET 6–11, ASP.NET Core, Vertical Slice Architecture, CQRS, custom mediator, LINQ/EF Core, dan `ISqliteConnectionFactory` / Dapper. |
-| `webforms-legacy` | Subagent | Maintenance & fitur baru legacy .NET Framework 4.x dan ASP.NET WebForms (`.aspx`, `.ascx`, `.aspx.cs`, `.designer.cs`, `Web.config`, EF6/ADO.NET). |
-| `frontend-mobile` | Subagent | Pengembangan frontend SvelteKit (UI, routing, server routes, Tailwind) dan aplikasi mobile/desktop .NET MAUI Hybrid Blazor dengan Prototype Fidelity 1:1. |
-| `db-engineer` | Subagent | Desain skema SQL, migrasi DB-first, indexing, optimasi query SQLite (WAL mode, batch SQL) dan SQL Server (T-SQL, stored procedures). |
-| `devops-release` | Subagent | Git workflow, GitHub Actions CI/CD, Dockerfile & Portainer Stack, Harbor registry, `systemd`, `cloudflared` di Ubuntu VPS, serta CI/CD build `.NET MAUI Hybrid Blazor`. |
-| `ui-prototyper` | Subagent | Pembuatan prototipe UI/UX interaktif standalone HTML yang selaras dengan CSS framework, icon, dan chart library proyek. |
-| `qa-auditor` | Subagent | Audit kualitas kode, deterministic gate (`verify-gate.mjs` / `verify-gate.ps1`), sinkronisasi kontrak API, Prototype Parity, DRY, Zero Regression, Doc Sync, dan keamanan. |
+| `team-lead` | **Main Agent (Core)** | Perencanaan terisolasi per fitur, 5-Lane Matrix, mode `express`, Delegation Ratio Profiles (`30-70` / `50-50`) + Pushback Gate, tawaran Graphify/Preset/Stack-Pack, Contract Freeze Gate, dan Progressive Model Escalation. |
+| `pr-fixer` | **Main Agent (Core)** | Single-agent hemat kuota untuk eksekusi perbaikan komentar AI Code Review / PR bot secara presisi serta membuat draft balasan markdown. |
+| `code-explorer` | Subagent (Core) | Discovery Phase 0 read-only (`flash`) untuk deteksi stack, cek Graphify, `Repo Preset Fit`, `Recommended Stack Pack`, file target, helper DRY, dan ringkasan padat (`<= 60` baris). |
+| `fullstack-engineer` | Subagent (Core) | Generalist ramping berbasis konvensi (`AGENTS.md`, `context7`, & Core `SKILL.md` on-demand) untuk ekosistem umum maupun fallback in-session saat stack pack belum diinstal. |
+| `dotnet-backend` | Subagent (`dotnet` Pack) | Pengembangan backend C#, .NET Core / .NET 6–11, ASP.NET Core, Vertical Slice Architecture, CQRS, custom mediator, LINQ/EF Core, dan `ISqliteConnectionFactory` / Dapper. |
+| `webforms-legacy` | Subagent (`webforms` Pack) | Maintenance & fitur baru legacy .NET Framework 4.x dan ASP.NET WebForms (`.aspx`, `.ascx`, `.aspx.cs`, `.designer.cs`, `Web.config`, EF6/ADO.NET). |
+| `frontend-mobile` | Subagent (`frontend-mobile` Pack) | Pengembangan frontend SvelteKit (UI, routing, server routes, Tailwind) dan aplikasi mobile/desktop .NET MAUI Hybrid Blazor dengan Prototype Fidelity 1:1. |
+| `db-engineer` | Subagent (`db` Pack) | Desain skema SQL, migrasi DB-first, indexing, optimasi query SQLite (WAL mode, batch SQL) dan SQL Server (T-SQL, stored procedures). |
+| `devops-release` | Subagent (Core) | Git workflow, GitHub Actions CI/CD, Dockerfile & Portainer Stack, Harbor registry, `systemd`, `cloudflared` di Ubuntu VPS, serta CI/CD build `.NET MAUI Hybrid Blazor`. |
+| `ui-prototyper` | Subagent (Core) | Pembuatan prototipe UI/UX interaktif standalone HTML yang selaras dengan CSS framework, icon, dan chart library proyek. |
+| `qa-auditor` | Subagent (Core) | Audit kualitas kode (termasuk tier ringan `flash` untuk diff Lane 2 kecil non-auth/non-DB), deterministic gate (`verify-gate.mjs`), sinkronisasi kontrak API, Prototype Parity, DRY, Zero Regression, Doc Sync, dan keamanan. |
 
 ### Daftar Plugin (2 Plugin Modular)
 
 1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.1.0):**
-   - **Bundled Skills (`skills/`):**
+   - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Pola implementasi & verifikasi statis proyek legacy .NET Framework 4.x / ASP.NET WebForms (`.csproj` non-SDK, sinkronisasi `.designer.cs`, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: Panduan implementasi SvelteKit (Svelte 4 vs Svelte 5 runes) dan .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, target build).
      - **`portainer-harbor-deploy`**: SOP & template standar Docker/Portainer Stack hemat RAM di Ubuntu VPS dan workflow GitHub Actions push image ke Harbor private registry.
+     - **`dotnet-cqrs-patterns`**: Guardrail footgun inti .NET 6–11 / CQRS / EF Core / DB-first / `CancellationToken` / SOLID untuk fallback `fullstack-engineer`.
+     - **`db-sql-patterns`**: Guardrail footgun inti DB-first `.sql` idempoten, SQLite WAL, dan SQL Server T-SQL (`XACT_ABORT`, covering index) untuk fallback `fullstack-engineer`.
    - **Engineering Rules (`rules/ENGINEERING_RULES.md`):** Aturan statis (DB-first, Git branching, searchable dropdown, DRY/KISS, Zero Regression, Doc Sync, PowerShell & RTK) yang otomatis di-inject dan di-update tanpa menyentuh `GEMINI.md` pribadi Anda.
    - **Deterministic `PreToolUse` Guardrails (`hooks/sdlc-guardrails.mjs`):** Hook Node.js zero-dependency yang memblokir `git push` ke `main`/`master`/`develop`, eksekusi langsung CLI DB (`sqlcmd`, `sqlite3`, `psql`, `mysql`), dan migrasi EF Core Code-First (`dotnet ef migrations` / `dotnet ef database update`). Membutuhkan `node`; jika tidak ada, installer otomatis menyetel `"enabled": false`.
 2. **`plugins/rtk/` (RTK Token Optimizer — Independen):**
@@ -313,15 +326,22 @@ bash uninstall.sh
 - **Template Proyek Tim (`templates/`):**
   - Salin `templates/.antigravityignore` ke root proyek tim sebagai `.antigravityignore` agar folder build (`bin/`, `obj/`, `node_modules/`, `.svelte-kit/`, `*.db-wal`, dll.) tidak memakan kuota token.
   - Salin `templates/AGENTS.md` ke root proyek tim sebagai `AGENTS.md` lalu sesuaikan placeholder Tech Stack dan perintah build/test.
-- **Opt-Out Guardrail Per-Repo (Repo Pihak Ketiga / Klien):** Secara default, aturan ketat DB-first dan searchable dropdown berlaku di semua proyek. Untuk repo pihak ketiga yang memang memakai EF Core migrations, CLI DB tertentu, atau native `<select>`, tambahkan `.antigravity-sdlc.json` di root repo (atau marker `<!-- antigravity-sdlc: allowEfMigrations=true, dropdownPolicy=off -->` di `AGENTS.md`):
+- **Preset Guardrail Per-Repo, Custom Verify Commands & Opt-Out (Repo Pihak Ketiga / Klien):** Secara default, aturan ketat DB-first dan searchable dropdown berlaku di semua proyek. Untuk repo pihak ketiga yang memakai EF Core migrations, CLI DB tertentu, native `<select>`, atau stack build/test khusus, tambahkan `.antigravity-sdlc.json` di root repo (atau marker `<!-- antigravity-sdlc: allowEfMigrations=true, dropdownPolicy=off -->` di `AGENTS.md`):
   ```json
   {
-    "allowEfMigrations": true,
+    "preset": "third-party-relaxed",
     "allowDirectDbCli": ["sqlite3"],
-    "dropdownPolicy": "relaxed"
+    "customVerifyCommands": [
+      { "name": "Go unit tests", "command": "go", "args": ["test", "./..."] }
+    ]
   }
   ```
-  `allowDirectDbCli` menerima `boolean` atau array nama CLI huruf kecil (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` menerima `"strict" | "relaxed" | "off"`. Override env `SDLC_ALLOW_EF_MIGRATIONS=1` dan `SDLC_ALLOW_DB_CLI=1` juga didukung. Aturan keamanan Git/wipe destruktif **tidak pernah** bisa di-bypass.
+  Nilai `"preset"` yang didukung: `"db-first-strict"` (default), `"code-first"`, dan `"third-party-relaxed"` (field eksplisit menimpa default preset). `allowDirectDbCli` menerima `boolean` atau array nama CLI huruf kecil (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` menerima `"strict" | "relaxed" | "off"`. Override env `SDLC_ALLOW_EF_MIGRATIONS=1`, `SDLC_ALLOW_DB_CLI=1`, dan `SDLC_GUARDRAIL_FAIL_CLOSED=1` (tolak payload stdin hook yang korup alih-alih fail-open) juga didukung. Aturan keamanan Git/wipe destruktif **tidak pernah** bisa di-bypass. *(Batas Keamanan: Hook `PreToolUse` adalah jaring pengaman deterministik untuk LLM, bukan pengganti aturan branch protection di GitHub/GitLab.)*
+- **Mode Lite, Stack Packs & Ekspor Lintas IDE (`scripts/cli.mjs`, `scripts/export-agents.mjs`):**
+  - **Mode Lite (`-Lite` / `--lite`):** Menginstal Core agent netral-stack (`team-lead`, `pr-fixer`, `code-explorer`, `devops-release`, `ui-prototyper`, `qa-auditor`, `fullstack-engineer`), `plugins/antigravity-sdlc/` (termasuk 5 Core `skills/*/SKILL.md`: `dotnet-webforms-patterns`, `frontend-mobile-patterns`, `portainer-harbor-deploy`, `dotnet-cqrs-patterns`, `db-sql-patterns`), dan `templates/GEMINI.md` tanpa RTK, Central Memory, maupun scanner keamanan.
+  - **Stack Add-ons Opsional (`-Stacks` / `--stacks=all|none|dotnet,webforms,frontend-mobile,db` & `-AddStacks` / `--add-stacks=`):** Aktifkan/nonaktifkan agent spesialis (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`) sesuai kebutuhan sambil tetap menjaga fallback `fullstack-engineer` + Core `SKILL.md`.
+  - **Exporter Lintas IDE:** Jalankan `node scripts/export-agents.mjs --target=claude|cursor|codex|all --out=<dir>` untuk mengompilasi `agents/*.md` + `ENGINEERING_RULES.md` ke format `.claude/agents/*.md`, `.cursor/rules/*.mdc`, atau `AGENTS.md` terpadu.
+  - **Kebersihan Plan (`templates/.gitignore`):** Salin `templates/.gitignore` untuk mengabaikan `.gemini/plans/` dan `graphify-out/` secara default; `verify-gate.mjs` mengeluarkan `[WARN]` non-failing jika file aktif `.gemini/plans/*.md` melebihi 10 file.
 - **Konfigurasi MCP (`mcp_config.example.json`):** Referensi konfigurasi MCP server (`context7`, `fetch`, `sqlite`, `central_memory`, `central_memory_local`, plus MCP code-navigation opsional `jcodemunch`, `tokensave`, `serena`) untuk digabungkan ke `~/.gemini/antigravity/mcp_config.json`.
 
 ### Matriks UI, Docs & Browser Verification MCP / Skill Opsional (Silent Skip Jika Tidak Aktif)
@@ -355,7 +375,7 @@ Seluruh MCP navigasi kode memakai **Silent Skip** bila tidak ada di `<mcp_server
 2. Pastikan agent utama (`team-lead` dan `pr-fixer`) muncul di daftar pilihan agent/mode atau dapat dipanggil.
 3. Jalankan prompt uji singkat ke `team-lead`, misalnya:
    > *"Cek daftar subagent dan skill yang tersedia di konfigurasi saya saat ini."*
-4. Pastikan agent mengenali ke-8 subagent (`code-explorer`, `dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`, `devops-release`, `ui-prototyper`, `qa-auditor`) serta aturan global di `GEMINI.md`.
+4. Pastikan agent mengenali ke-9 subagent (`code-explorer`, `fullstack-engineer`, `dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`, `devops-release`, `ui-prototyper`, `qa-auditor` — atau 5 Core subagent bila diinstal dengan `--lite`) serta aturan global di `GEMINI.md`.
 
 ---
 

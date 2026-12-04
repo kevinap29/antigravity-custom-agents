@@ -13,6 +13,7 @@ Quick reference of real-world prompts to trigger each agent and workflow in **An
 Use Main Agent `team-lead` for end-to-end features so discovery (`code-explorer`), planning, backend, frontend, and QA are automatically coordinated.
 - Default for **Lane 2/3** is **`30-70`** (delegate-heavy / token-saver).
 - Pass **`rasio 50-50`** for sensitive refactors (auth, DB transactions, tricky legacy code) when you want `team-lead` to inspect core files directly alongside `code-explorer`.
+- Pass **`express`** (or **`gas`**) when requirements, endpoints/fields, and UI scope are already explicit and unambiguous (zero destructive/breaking changes) to combine Phase 0 planning + execution without pausing at the Ambiguity Gate.
 
 ```text
 @team-lead I want to add an Employee Shift Management feature (rasio 30-70):
@@ -21,6 +22,12 @@ Use Main Agent `team-lead` for end-to-end features so discovery (`code-explorer`
 - Frontend (SvelteKit + Tailwind): `/shifts` page with an add/edit modal form.
 Create a plan in .gemini/plans/ first, delegate implementation, and finish with a QA review.
 ```
+
+- **Express / Auto-Proceed Mode (`express` / `gas`):**
+  ```text
+  @team-lead express: Add an optional `notes` field (max 250 chars, nullable string) to `POST/PUT /api/shifts` and the existing `/shifts` modal form.
+  No DB schema changes needed (column already exists). Proceed directly from planning to implementation and finish with QA.
+  ```
 
 ---
 

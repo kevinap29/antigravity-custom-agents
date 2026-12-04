@@ -9,39 +9,6 @@ import { fileURLToPath } from "node:url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..");
 
-function parsePs1Catalog(filePath) {
-  const text = fs.readFileSync(filePath, "utf8");
-  const extractBlock = (lang) => {
-    const startRegex = new RegExp(`"${lang}"\\s*=\\s*@\\{([\\s\\S]*?)\\n    \\}`);
-    const m = text.match(startRegex);
-    assert.ok(m, `Could not find '${lang}' hashtable block in ${filePath}`);
-    const entries = new Map();
-    const lineRegex = /^\s*"([^"]+)"\s*=\s*"(.*)"\s*$/gm;
-    let match;
-    while ((match = lineRegex.exec(m[1])) !== null) {
-      const key = match[1];
-      const val = match[2];
-      assert.ok(!entries.has(key), `Duplicate key '${key}' in PS1 '${lang}'`);
-      entries.set(key, val);
-    }
-    return entries;
-  };
-  return { en: extractBlock("en"), id: extractBlock("id") };
-}
-
-function parseShCatalog(filePath) {
-  const text = fs.readFileSync(filePath, "utf8");
-  const entries = { en: new Map(), id: new Map() };
-  const caseRegex = /^\s*(en|id):([a-z0-9_]+)\)\s*_I18N_FMT="(.*)"\s*;;\s*$/gm;
-  let match;
-  while ((match = caseRegex.exec(text)) !== null) {
-    const [, lang, key, val] = match;
-    assert.ok(!entries[lang].has(key), `Duplicate key '${key}' in SH '${lang}'`);
-    entries[lang].set(key, val);
-  }
-  return entries;
-}
-
 function extractPlaceholders(str, pattern) {
   const matches = str.match(pattern) || [];
   return matches.sort();
@@ -93,50 +60,171 @@ function withTempHome(fn) {
   }
 }
 
-test("scripts/i18n.ps1 has 100% EN/ID key parity, placeholder parity, and plain ASCII", () => {
+const psExe = findPowerShellExe();
+const bashExe = findBashExe();
+
+test("scripts/i18n.catalog.json is valid pure ASCII UTF-8 JSON (LF) with 100% EN/ID key & placeholder parity and zero missing script keys", () => {
+  const catalogPath = path.join(REPO_ROOT, "scripts", "i18n.catalog.json");
+  const buf = fs.readFileSync(catalogPath);
+  assert.equal(
+    buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf,
+    false,
+    "scripts/i18n.catalog.json must be UTF-8 without BOM"
+  );
+
+  const raw = buf.toString("utf8");
+  assert.equal(raw.includes("\r\n"), false, "scripts/i18n.catalog.json must use LF line endings");
+  assert.equal(/[^\x00-\x7F]/.test(raw), false, "scripts/i18n.catalog.json must remain pure ASCII for PS 5.1");
+
+  const catalog = JSON.parse(raw);
+  assert.ok(catalog && typeof catalog === "object", "Catalog root must be an object");
+  assert.ok(catalog.en && typeof catalog.en === "object", "Catalog must contain 'en' object");
+  assert.ok(catalog.id && typeof catalog.id === "object", "Catalog must contain 'id' object");
+
+  const enKeys = Object.keys(catalog.en).sort();
+  const idKeys = Object.keys(catalog.id).sort();
+  assert.ok(enKeys.length >= 150, `Expected comprehensive key catalog, found ${enKeys.length}`);
+  assert.deepEqual(enKeys, idKeys, "EN and ID key sets must have 100% parity");
+
+  for (const key of enKeys) {
+    const enVal = catalog.en[key];
+    const idVal = catalog.id[key];
+    assert.equal(typeof enVal, "string", `Expected string value for en.${key}`);
+    assert.equal(typeof idVal, "string", `Expected string value for id.${key}`);
+    assert.ok(enVal.length > 0, `Empty 'en' value for ${key}`);
+    assert.ok(idVal.length > 0, `Empty 'id' value for ${key}`);
+    assert.equal(/%s/.test(enVal), false, `Unexpected printf '%s' placeholder in en.${key}`);
+    assert.equal(/%s/.test(idVal), false, `Unexpected printf '%s' placeholder in id.${key}`);
+
+    const enPlaceholders = extractPlaceholders(enVal, /\{\d+\}/g);
+    const idPlaceholders = extractPlaceholders(idVal, /\{\d+\}/g);
+    assert.deepEqual(enPlaceholders, idPlaceholders, `Placeholder mismatch for catalog key '${key}'`);
+
+    const uniqueIndices = new Set(enPlaceholders.map((p) => Number(p.slice(1, -1))));
+    for (let i = 0; i < uniqueIndices.size; i++) {
+      assert.ok(uniqueIndices.has(i), `Non-contiguous placeholder index {${i}} in '${key}'`);
+    }
+  }
+
+  // Verify zero missing keys referenced by PowerShell and Bash lifecycle scripts
+  const usedCatalogKeys = new Set([
+    "install_err_missing_core__win",
+    "install_err_missing_core__unix",
+  ]);
+
+  for (const name of ["install.ps1", "update.ps1", "verify.ps1", "uninstall.ps1"]) {
+    const content = fs.readFileSync(path.join(REPO_ROOT, name), "utf8");
+    for (const match of content.matchAll(/Get-I18nText\s+-Key\s+"([a-z0-9_]+)"/g)) {
+      const refKey = match[1];
+      const resolvedKey = Object.prototype.hasOwnProperty.call(catalog.en, `${refKey}__win`)
+        ? `${refKey}__win`
+        : refKey;
+      assert.ok(
+        Object.prototype.hasOwnProperty.call(catalog.en, resolvedKey),
+        `Missing catalog key '${refKey}' referenced in ${name}`
+      );
+      usedCatalogKeys.add(resolvedKey);
+    }
+  }
+
+  for (const name of ["install.sh", "update.sh", "verify.sh", "uninstall.sh"]) {
+    const content = fs.readFileSync(path.join(REPO_ROOT, name), "utf8");
+    for (const match of content.matchAll(/\$\(t\s+"([a-z0-9_]+)"/g)) {
+      const refKey = match[1];
+      const resolvedKey = Object.prototype.hasOwnProperty.call(catalog.en, `${refKey}__unix`)
+        ? `${refKey}__unix`
+        : refKey;
+      assert.ok(
+        Object.prototype.hasOwnProperty.call(catalog.en, resolvedKey),
+        `Missing catalog key '${refKey}' referenced in ${name}`
+      );
+      usedCatalogKeys.add(resolvedKey);
+    }
+  }
+
+  const cliContent = fs.readFileSync(path.join(REPO_ROOT, "scripts", "cli.mjs"), "utf8");
+  for (const match of cliContent.matchAll(/\bt\(\s*"([a-z0-9_]+)"/g)) {
+    const refKey = match[1];
+    const hasWin = Object.prototype.hasOwnProperty.call(catalog.en, `${refKey}__win`);
+    const hasUnix = Object.prototype.hasOwnProperty.call(catalog.en, `${refKey}__unix`);
+    const hasPlain = Object.prototype.hasOwnProperty.call(catalog.en, refKey);
+    assert.ok(
+      hasWin || hasUnix || hasPlain,
+      `Missing catalog key '${refKey}' referenced in scripts/cli.mjs`
+    );
+    if (hasWin) usedCatalogKeys.add(`${refKey}__win`);
+    if (hasUnix) usedCatalogKeys.add(`${refKey}__unix`);
+    if (hasPlain) usedCatalogKeys.add(refKey);
+  }
+
+  const orphaned = enKeys.filter((k) => !usedCatalogKeys.has(k));
+  assert.deepEqual(orphaned, [], `Unexpected orphaned keys in i18n.catalog.json: ${orphaned.join(", ")}`);
+});
+
+test("scripts/i18n.ps1 loads i18n.catalog.json, remains pure ASCII, and preserves Resolve-UiLanguage & Get-I18nText", () => {
   const ps1Path = path.join(REPO_ROOT, "scripts", "i18n.ps1");
   const raw = fs.readFileSync(ps1Path, "utf8");
 
   // Ensure plain ASCII for PowerShell 5.1 compatibility
   assert.equal(/[^\x00-\x7F]/.test(raw), false, "scripts/i18n.ps1 must remain pure ASCII for PS 5.1");
+  assert.match(raw, /i18n\.catalog\.json/, "scripts/i18n.ps1 must load i18n.catalog.json");
+  assert.match(raw, /ConvertFrom-Json/, "scripts/i18n.ps1 must parse catalog via ConvertFrom-Json");
+  assert.match(raw, /function\s+Resolve-UiLanguage\b/, "scripts/i18n.ps1 must export Resolve-UiLanguage");
+  assert.match(raw, /function\s+Get-I18nText\b/, "scripts/i18n.ps1 must export Get-I18nText");
 
-  const { en, id } = parsePs1Catalog(ps1Path);
-  assert.ok(en.size >= 80, `Expected comprehensive key catalog in i18n.ps1, found ${en.size}`);
-  assert.deepEqual([...en.keys()].sort(), [...id.keys()].sort());
-
-  for (const [key, enVal] of en.entries()) {
-    const idVal = id.get(key);
-    assert.ok(enVal.length > 0, `Empty 'en' value for ${key}`);
-    assert.ok(idVal.length > 0, `Empty 'id' value for ${key}`);
-    assert.deepEqual(
-      extractPlaceholders(enVal, /\{\d+\}/g),
-      extractPlaceholders(idVal, /\{\d+\}/g),
-      `Placeholder mismatch for PS1 key '${key}'`
+  if (psExe) {
+    const cmd = [
+      `. '${ps1Path.replace(/'/g, "''")}'`,
+      `$script:CurrentUiLanguage = 'id'`,
+      `$a = Get-I18nText -Key 'common_target_dir' -Args @('C:\\Temp\\x')`,
+      `$b = Get-I18nText -Key 'verify_step1' -Args @(10)`,
+      `$c = Get-I18nText -Key 'nonexistent_key_123'`,
+      `$d = Get-I18nText -Key 'common_target_dir' -Args @('D:\\Y') -Language 'en'`,
+      `Write-Output "$a|$b|$c|$d"`,
+    ].join("; ");
+    const res = spawnSync(psExe, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd], {
+      encoding: "utf8",
+    });
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    const out = res.stdout.trim();
+    assert.equal(
+      out,
+      "Direktori target: C:\\Temp\\x|[1/7] Memeriksa Agents di config\\agents (10 file)...|nonexistent_key_123|Target directory: D:\\Y"
     );
   }
 });
 
-test("scripts/i18n.sh has 100% EN/ID key parity, placeholder parity, LF line endings, and Bash 3.2 compatibility", () => {
+test("scripts/i18n.sh loads i18n.catalog.json, uses LF endings, stays Bash 3.2 compatible, and safely resolves t()", () => {
   const shPath = path.join(REPO_ROOT, "scripts", "i18n.sh");
   const raw = fs.readFileSync(shPath, "utf8");
 
   assert.equal(raw.includes("\r\n"), false, "scripts/i18n.sh must use LF line endings");
   assert.equal(/declare\s+-A/.test(raw), false, "scripts/i18n.sh must not use Bash 4+ 'declare -A'");
   assert.equal(/\b(jq|python3)\b/.test(raw), false, "scripts/i18n.sh must have zero jq/python3 dependencies");
+  assert.match(raw, /i18n\.catalog\.json/, "scripts/i18n.sh must reference i18n.catalog.json");
+  assert.match(raw, /resolve_ui_language\s*\(\)/, "scripts/i18n.sh must define resolve_ui_language");
+  assert.match(raw, /t\s*\(\)/, "scripts/i18n.sh must define t");
+  assert.match(raw, /process\.argv/, "scripts/i18n.sh must pass args safely via process.argv");
 
-  const { en, id } = parseShCatalog(shPath);
-  assert.ok(en.size >= 60, `Expected comprehensive key catalog in i18n.sh, found ${en.size}`);
-  assert.deepEqual([...en.keys()].sort(), [...id.keys()].sort());
-
-  for (const [key, enVal] of en.entries()) {
-    const idVal = id.get(key);
-    assert.ok(enVal.length > 0, `Empty 'en' value for ${key}`);
-    assert.ok(idVal.length > 0, `Empty 'id' value for ${key}`);
-    assert.equal(
-      extractPlaceholders(enVal, /%s/g).length,
-      extractPlaceholders(idVal, /%s/g).length,
-      `Placeholder %s count mismatch for SH key '${key}'`
-    );
+  if (bashExe) {
+    const shPosix = shPath.replace(/\\/g, "/");
+    const script = [
+      `source '${shPosix}'`,
+      `UI_LANGUAGE=id`,
+      `printf '%s\n' "$(t 'common_target_dir' 'a "quoted" $val {1}')"`,
+      `printf '%s\n' "$(t 'verify_step1' '10')"`,
+      `printf '%s\n' "$(t 'nonexistent_key_123')"`,
+      `PATH="/nonexistent" printf '%s\n' "$(t 'common_target_dir' 'arg')"`,
+    ].join("\n");
+    const res = spawnSync(bashExe, ["-c", script], { encoding: "utf8" });
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    const lines = res.stdout.trim().split(/\r?\n/);
+    assert.deepEqual(lines, [
+      'Direktori target: a "quoted" $val {1}',
+      "[1/6] Memeriksa Agents di config/agents (10 file)...",
+      "nonexistent_key_123",
+      "common_target_dir",
+    ]);
   }
 });
 
@@ -150,8 +238,6 @@ test("All .sh lifecycle scripts support --ui-language=en|id and LF line endings"
     assert.match(raw, /resolve_ui_language/, `${name} must call resolve_ui_language`);
   }
 });
-
-const psExe = findPowerShellExe();
 
 test("PowerShell headless E2E: default EN, explicit -UiLanguage id persistence, legacy fallback, and invalid flag", { skip: !psExe }, () => {
   const runPs = (scriptName, args, envExtra) => {
@@ -261,8 +347,6 @@ test("PowerShell headless E2E: default EN, explicit -UiLanguage id persistence, 
   const resInvalid = runPs("install.ps1", ["-NonInteractive", "-UiLanguage", "fr"], {});
   assert.notEqual(resInvalid.status, 0, "Expected invalid -UiLanguage fr to fail");
 });
-
-const bashExe = findBashExe();
 
 test("Bash headless E2E: default EN, --ui-language=id persistence, legacy fallback, and invalid flag", { skip: !bashExe }, () => {
   const runSh = (scriptName, args, envExtra) => {

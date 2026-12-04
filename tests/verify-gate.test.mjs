@@ -6,8 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  countActivePlans,
   detectDotnetProjects,
+  detectExtraStacks,
   detectNodeProjects,
+  loadCustomVerifyCommands,
   parseArgs,
   runVerifyGate,
 } from "../plugins/antigravity-sdlc/scripts/verify-gate.mjs";
@@ -272,7 +275,7 @@ test("runVerifyGate warns on empty/unsupported stack dir and fails only when str
     assert.ok(
       nonStrict.summary.some((line) =>
         line.includes(
-          "[WARN] No build/test stack detected (.NET, Node, Python) — 0 build/test checks executed. Run stack-specific verification manually."
+          "[WARN] No build/test stack detected (.NET, Node, Python, Go, Rust, PHP/Composer, customVerifyCommands) — 0 build/test checks executed. Run stack-specific verification manually."
         )
       ),
       `Expected [WARN] for 0 build/test checks, got: ${JSON.stringify(nonStrict.summary)}`
@@ -285,7 +288,7 @@ test("runVerifyGate warns on empty/unsupported stack dir and fails only when str
     assert.ok(
       strictRes.summary.some((line) =>
         line.includes(
-          "[WARN] No build/test stack detected (.NET, Node, Python) — 0 build/test checks executed. Run stack-specific verification manually."
+          "[WARN] No build/test stack detected (.NET, Node, Python, Go, Rust, PHP/Composer, customVerifyCommands) — 0 build/test checks executed. Run stack-specific verification manually."
         )
       ),
       `Expected [WARN] for 0 build/test checks in strict mode, got: ${JSON.stringify(strictRes.summary)}`
@@ -298,5 +301,134 @@ test("runVerifyGate warns on empty/unsupported stack dir and fails only when str
     );
     assert.equal(cliStrict.status, 1, `Expected exit 1 in CLI --strict mode, got ${cliStrict.status}`);
     assert.match(cliStrict.stdout, /\[WARN\] No build\/test stack detected/);
+  });
+});
+
+test("runVerifyGate warns (non-failing) when .gemini/plans/ has > 10 direct *.md files", () => {
+  withTempDir((tmpDir) => {
+    for (let i = 1; i <= 11; i++) {
+      writeFile(tmpDir, `.gemini/plans/2026-12-${String(i).padStart(2, "0")}-feat-${i}.md`, `# Plan ${i}\n`);
+    }
+
+    assert.equal(countActivePlans(tmpDir), 11);
+
+    const res = runVerifyGate({ targetDir: tmpDir, skipSecurity: true, strict: false });
+    assert.equal(res.failed, false);
+    assert.equal(res.exitCode, 0);
+    assert.ok(
+      res.summary.some(
+        (line) =>
+          line.startsWith("[WARN]") &&
+          line.includes(".gemini/plans/") &&
+          line.includes(".gemini/plans/archive/")
+      ),
+      `Expected non-failing [WARN] suggesting .gemini/plans/archive/, got: ${JSON.stringify(res.summary)}`
+    );
+  });
+});
+
+test("runVerifyGate does NOT warn when .gemini/plans/ has <= 10 direct *.md files (ignoring archive/ and non-md)", () => {
+  withTempDir((tmpDir) => {
+    for (let i = 1; i <= 10; i++) {
+      writeFile(tmpDir, `.gemini/plans/2026-12-${String(i).padStart(2, "0")}-feat-${i}.md`, `# Plan ${i}\n`);
+    }
+    // Archived plans and non-markdown files must not count toward the > 10 threshold
+    for (let i = 1; i <= 5; i++) {
+      writeFile(tmpDir, `.gemini/plans/archive/2026-11-${String(i).padStart(2, "0")}-old-${i}.md`, `# Old ${i}\n`);
+    }
+    writeFile(tmpDir, ".gemini/plans/README.txt", "notes\n");
+
+    assert.equal(countActivePlans(tmpDir), 10);
+
+    const res = runVerifyGate({ targetDir: tmpDir, skipSecurity: true, strict: false });
+    assert.equal(res.failed, false);
+    assert.equal(res.exitCode, 0);
+    assert.ok(
+      !res.summary.some((line) => line.includes(".gemini/plans/")),
+      `Did not expect .gemini/plans/ warning for <= 10 active plans, got: ${JSON.stringify(res.summary)}`
+    );
+  });
+});
+
+test("detectExtraStacks detects go.mod, Cargo.toml, and composer.json with scripts.test", () => {
+  withTempDir((tmpDir) => {
+    assert.deepEqual(detectExtraStacks(tmpDir), {
+      hasGo: false,
+      hasRust: false,
+      hasComposerTest: false,
+    });
+
+    writeFile(tmpDir, "go.mod", "module example.com/app\n");
+    writeFile(tmpDir, "Cargo.toml", '[package]\nname = "app"\n');
+    writeFile(tmpDir, "composer.json", JSON.stringify({ name: "acme/app", scripts: { lint: "phpcs" } }));
+
+    assert.deepEqual(detectExtraStacks(tmpDir), {
+      hasGo: true,
+      hasRust: true,
+      hasComposerTest: false,
+    });
+
+    writeFile(
+      tmpDir,
+      "composer.json",
+      JSON.stringify({ name: "acme/app", scripts: { test: "phpunit" } })
+    );
+    assert.equal(detectExtraStacks(tmpDir).hasComposerTest, true);
+  });
+});
+
+test("runVerifyGate executes customVerifyCommands from .antigravity-sdlc.json (object and string forms)", () => {
+  withTempDir((tmpDir) => {
+    writeFile(
+      tmpDir,
+      ".antigravity-sdlc.json",
+      JSON.stringify({
+        customVerifyCommands: [
+          {
+            name: "Custom Node Smoke",
+            command: process.execPath,
+            args: ["-e", "process.exit(0)"],
+          },
+          `node -e "process.exit(0)"`,
+        ],
+      })
+    );
+
+    const loaded = loadCustomVerifyCommands(tmpDir);
+    assert.equal(loaded.length, 2);
+    assert.equal(loaded[0].name, "Custom Node Smoke");
+    assert.deepEqual(loaded[0].args, ["-e", "process.exit(0)"]);
+    assert.equal(loaded[1].command, "node");
+    assert.deepEqual(loaded[1].args, ["-e", "process.exit(0)"]);
+
+    const res = runVerifyGate({ targetDir: tmpDir, skipSecurity: true, strict: true });
+    assert.equal(res.failed, false);
+    assert.equal(res.exitCode, 0);
+    assert.equal(res.executedBuildTestSteps, 2);
+    assert.ok(res.summary.includes("[PASS] Custom Node Smoke"));
+    assert.ok(res.summary.some((line) => line.startsWith("[PASS] custom: node -e")));
+  });
+});
+
+test("runVerifyGate fails when a customVerifyCommand exits non-zero", () => {
+  withTempDir((tmpDir) => {
+    writeFile(
+      tmpDir,
+      ".antigravity-sdlc.json",
+      JSON.stringify({
+        customVerifyCommands: [
+          {
+            name: "Failing Custom Step",
+            command: process.execPath,
+            args: ["-e", "process.exit(1)"],
+          },
+        ],
+      })
+    );
+
+    const res = runVerifyGate({ targetDir: tmpDir, skipSecurity: true, strict: false });
+    assert.equal(res.failed, true);
+    assert.equal(res.exitCode, 1);
+    assert.ok(res.summary.includes("[FAIL] Failing Custom Step"));
   });
 });

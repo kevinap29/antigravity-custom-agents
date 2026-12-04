@@ -2,8 +2,8 @@
 .SYNOPSIS
     Modular Installer for Antigravity Custom Agents, SDLC Plugin, Deterministic Gate, and Add-ons (Windows).
 .DESCRIPTION
-    Runs an OS/Env Preflight Check, installs the Core bundle (10 agents, antigravity-sdlc plugin
-    [3 skills, engineering rules, guardrail hook], RTK plugin, plugins/antigravity-sdlc/scripts/verify-gate.mjs & verify-gate.ps1, templates/GEMINI.md),
+    Runs an OS/Env Preflight Check, installs the Core bundle (11 agents, antigravity-sdlc plugin
+    [5 skills, engineering rules, guardrail hook], RTK plugin, plugins/antigravity-sdlc/scripts/verify-gate.mjs & verify-gate.ps1, templates/GEMINI.md),
     and supports 3 optional modular add-ons:
     Add-on A (Security Scanners: gitleaks & trivy), Add-on B (Central Memory MCP / Qdrant
     with Local, Localhost, or Remote mode), and Add-on C (Qdrant SSH Tunnel for Windows).
@@ -26,6 +26,10 @@
     CLI output and prompt language: en (English) or id (Bahasa Indonesia).
 .PARAMETER NonInteractive
     Runs installation without interactive prompts (defaults to English CLI, declines optional prompts, skips GEMINI.md overwrite).
+.PARAMETER Lite
+    Installs Core Lite profile (7 core agents, antigravity-sdlc plugin, verify-gate scripts, GEMINI.md; skips optional stack packs unless -Stacks is set, RTK, Central Memory, scanners, SSH tunnel).
+.PARAMETER Stacks
+    Optional stack packs to install alongside Core: all (default), none, or comma-separated subset (dotnet,webforms,frontend-mobile,db).
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\install.ps1
 .EXAMPLE
@@ -45,7 +49,9 @@ param(
     [string]$ResponseLanguage = "",
     [ValidateSet("", "en", "id")]
     [string]$UiLanguage = "",
-    [switch]$NonInteractive
+    [switch]$NonInteractive,
+    [switch]$Lite,
+    [string]$Stacks = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -121,6 +127,28 @@ $addonsProfilePath = Join-Path $geminiDir ".addons.json"
 
 $resolvedUiLanguage = Resolve-UiLanguage -ExplicitLanguage $UiLanguage -AddonsProfilePath $addonsProfilePath -IsInteractive $isInteractive -AllowSaved $false
 $script:CurrentUiLanguage = $resolvedUiLanguage
+
+$nodeCmd = Get-Command node -ErrorAction SilentlyContinue
+$cliMjs = Join-Path $sourceScripts "cli.mjs"
+$canDelegateCli = ($null -ne $nodeCmd) -and (Test-Path -LiteralPath $cliMjs) -and (
+    $Lite.IsPresent -or (
+        ($NonInteractive.IsPresent -or -not $isInteractive) -and
+        (-not $WithMemory.IsPresent) -and
+        (-not $WithSecurityTools.IsPresent) -and
+        (-not $InstallRtk.IsPresent) -and
+        (-not $WithTunnel.IsPresent)
+    )
+)
+
+if ($canDelegateCli) {
+    $cliArgs = @("install", "--gemini-mode=$($GeminiMdMode.ToLowerInvariant())", "--ui-language=$resolvedUiLanguage")
+    if ($NonInteractive.IsPresent -or -not $isInteractive) { $cliArgs += "--non-interactive" }
+    if ($Lite.IsPresent) { $cliArgs += "--lite" }
+    if (-not [string]::IsNullOrWhiteSpace($Stacks)) { $cliArgs += "--stacks=$Stacks" }
+    if (-not [string]::IsNullOrWhiteSpace($ResponseLanguage)) { $cliArgs += "--response-language=$ResponseLanguage" }
+    & $nodeCmd.Source $cliMjs @cliArgs
+    exit $LASTEXITCODE
+}
 
 Write-Host "============================================================" -ForegroundColor Cyan
 Write-Host (Get-I18nText -Key "install_banner_title_win") -ForegroundColor Cyan
@@ -218,11 +246,68 @@ $resolvedConfigAgents = Resolve-DirectoryLinkTarget -Path $targetConfigAgents
 $resolvedAntigravityAgents = Resolve-DirectoryLinkTarget -Path $targetAntigravityAgents
 $sameAgentsDir = ($null -ne $resolvedConfigAgents) -and ($null -ne $resolvedAntigravityAgents) -and ($resolvedConfigAgents -ieq $resolvedAntigravityAgents)
 
-$agentFiles = Get-ChildItem -Path $sourceAgents -Filter "*.md" -File
+$coreAgentNames = @(
+    "code-explorer.md",
+    "devops-release.md",
+    "fullstack-engineer.md",
+    "pr-fixer.md",
+    "qa-auditor.md",
+    "team-lead.md",
+    "ui-prototyper.md"
+)
+$stackPackMap = [ordered]@{
+    "dotnet"          = "dotnet-backend.md"
+    "webforms"        = "webforms-legacy.md"
+    "frontend-mobile" = "frontend-mobile.md"
+    "db"              = "db-engineer.md"
+}
+$allStackNames = @($stackPackMap.Keys)
+
+function Resolve-StackSelection {
+    param([string]$RawStacks, [bool]$IsLite)
+    if ([string]::IsNullOrWhiteSpace($RawStacks)) {
+        if ($IsLite) { return @() }
+        return @($allStackNames)
+    }
+    $norm = $RawStacks.Trim().ToLowerInvariant()
+    if ($norm -eq "all") { return @($allStackNames) }
+    if ($norm -eq "none") { return @() }
+    $selectedSet = @{}
+    foreach ($part in ($norm -split ",")) {
+        $tok = $part.Trim()
+        if ([string]::IsNullOrWhiteSpace($tok)) { continue }
+        if (-not $stackPackMap.Contains($tok)) {
+            throw "Unknown stack pack '$tok'. Valid options: $($allStackNames -join ', '), all, none."
+        }
+        $selectedSet[$tok] = $true
+    }
+    $result = @()
+    foreach ($s in $allStackNames) {
+        if ($selectedSet.ContainsKey($s)) { $result += $s }
+    }
+    return @($result)
+}
+
+$targetStacks = Resolve-StackSelection -RawStacks $Stacks -IsLite $Lite.IsPresent
+$selectedAgentSet = @{}
+foreach ($c in $coreAgentNames) { $selectedAgentSet[$c] = $true }
+foreach ($s in $targetStacks) { $selectedAgentSet[$stackPackMap[$s]] = $true }
+$unselectedStackAgents = @()
+foreach ($s in $allStackNames) {
+    if ($targetStacks -notcontains $s) { $unselectedStackAgents += $stackPackMap[$s] }
+}
+
+$agentFiles = Get-ChildItem -Path $sourceAgents -Filter "*.md" -File | Where-Object { $selectedAgentSet.ContainsKey($_.Name) }
 $linkedCount = 0
 $copiedCount = 0
 
 Write-Host ("`n" + (Get-I18nText -Key "install_core1_start" -Args @($agentFiles.Count))) -ForegroundColor Yellow
+if ($Lite.IsPresent) {
+    Write-Host (Get-I18nText -Key "install_core1_lite" -Args @($agentFiles.Count)) -ForegroundColor Cyan
+} else {
+    $stackLabel = if ($targetStacks.Count -gt 0) { $targetStacks -join ", " } else { "none" }
+    Write-Host (Get-I18nText -Key "install_core1_stacks" -Args @($stackLabel)) -ForegroundColor Gray
+}
 $legacyBundleAgents = @(
     "db-data-engineer.md",
     "devops-git-ops.md",
@@ -240,6 +325,16 @@ foreach ($legacyAgent in $legacyBundleAgents) {
         if ($null -ne $existingLegacy) {
             Remove-Item -LiteralPath $legacyAgentPath -Force
             Write-Host (Get-I18nText -Key "install_core1_legacy_removed" -Args @($legacyAgentPath)) -ForegroundColor DarkCyan
+        }
+    }
+}
+foreach ($unselectedAgent in $unselectedStackAgents) {
+    foreach ($agentDir in @($targetConfigAgents, $targetAntigravityAgents)) {
+        $unselectedPath = Join-Path $agentDir $unselectedAgent
+        $existingUnselected = Get-Item -LiteralPath $unselectedPath -Force -ErrorAction SilentlyContinue
+        if ($null -ne $existingUnselected) {
+            Remove-Item -LiteralPath $unselectedPath -Force
+            Write-Host (Get-I18nText -Key "install_core1_stack_removed" -Args @($unselectedPath)) -ForegroundColor DarkCyan
         }
     }
 }
@@ -324,6 +419,9 @@ Write-Host (Get-I18nText -Key "install_core2_ok" -Args @($targetConfigPluginsSdl
 
 # 3. Plugin RTK
 Write-Host ("`n" + (Get-I18nText -Key "install_core3_start")) -ForegroundColor Yellow
+if ($Lite.IsPresent) {
+    Write-Host (Get-I18nText -Key "install_core3_rtk_lite_skip") -ForegroundColor DarkYellow
+} else {
 Copy-Item -Path "$sourcePluginsRtk\*" -Destination $targetConfigPluginsRtk -Recurse -Force
 Write-Host (Get-I18nText -Key "install_core3_ok" -Args @($targetConfigPluginsRtk)) -ForegroundColor Green
 
@@ -353,6 +451,7 @@ if ($null -ne $rtkCmd) {
     } else {
         Write-Host (Get-I18nText -Key "install_core3_rtk_hint_manual_win") -ForegroundColor White
     }
+}
 }
 
 # 4. Core Scripts: verify-gate.mjs & verify-gate.ps1
@@ -435,6 +534,14 @@ if (-not (Test-Path $targetGeminiMd)) {
     }
 }
 
+if ($Lite.IsPresent) {
+    $enableMemory = $false
+    $resolvedQdrantMode = $null
+    $enableTunnel = $false
+    Write-Host ("`n" + (Get-I18nText -Key "install_addona_lite_skip")) -ForegroundColor DarkYellow
+    Write-Host (Get-I18nText -Key "install_addonb_lite_skip") -ForegroundColor DarkYellow
+    Write-Host (Get-I18nText -Key "install_addonc_lite_skip") -ForegroundColor DarkYellow
+} else {
 # ------------------------------------------------------------
 # ADD-ON A: Security Scanners (gitleaks & trivy; skip semgrep)
 # ------------------------------------------------------------
@@ -699,6 +806,7 @@ if ($enableMemory -and ($resolvedQdrantMode -in @("local", "localhost"))) {
         Write-Host (Get-I18nText -Key "install_addonc_skipped") -ForegroundColor DarkYellow
     }
 }
+}
 
 # ------------------------------------------------------------
 # Save Add-on Profile to ~/.gemini/.addons.json
@@ -709,6 +817,8 @@ $addonsProfile = [ordered]@{
     centralMemory    = [bool]$enableMemory
     qdrantMode       = $resolvedQdrantMode
     sshTunnel        = [bool]$enableTunnel
+    liteMode         = [bool]$Lite.IsPresent
+    installedStacks  = @($targetStacks)
 }
 [System.IO.File]::WriteAllText($addonsProfilePath, ($addonsProfile | ConvertTo-Json), (New-Object System.Text.UTF8Encoding $false))
 

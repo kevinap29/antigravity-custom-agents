@@ -20,6 +20,12 @@
     AI response language forwarded to install.ps1 (fallback from .addons.json or English).
 .PARAMETER UiLanguage
     CLI output and prompt language: en (English) or id (Bahasa Indonesia). Defaults to saved preference in .addons.json, prompt if interactive & missing, or en.
+.PARAMETER Lite
+    Switch to or preserve Lite mode (Core only; skips optional stack packs unless -Stacks is set, RTK, Memory, scanners, tunnel).
+.PARAMETER Stacks
+    Replace installed optional stack packs: all, none, or comma-separated subset (dotnet,webforms,frontend-mobile,db).
+.PARAMETER AddStacks
+    Merge additional optional stack packs into the saved installedStacks profile (e.g. -AddStacks webforms,db).
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\update.ps1
 #>
@@ -35,7 +41,10 @@ param(
     [switch]$WithTunnel,
     [string]$ResponseLanguage = "",
     [ValidateSet("", "en", "id")]
-    [string]$UiLanguage = ""
+    [string]$UiLanguage = "",
+    [switch]$Lite,
+    [string]$Stacks = "",
+    [string]$AddStacks = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -93,15 +102,48 @@ if ((Test-Path $gitDir) -and ($null -ne $gitCmd)) {
 }
 
 # Read existing add-on profile (~/.gemini/.addons.json)
+$allStackNames = @("dotnet", "webforms", "frontend-mobile", "db")
+function Resolve-UpdateStacks {
+    param([string]$RawStacks)
+    $norm = $RawStacks.Trim().ToLowerInvariant()
+    if ([string]::IsNullOrWhiteSpace($norm)) { throw "Invalid stack pack value: ''." }
+    if ($norm -eq "all") { return @($allStackNames) }
+    if ($norm -eq "none") { return @() }
+    $set = @{}
+    foreach ($part in ($norm -split ",")) {
+        $tok = $part.Trim()
+        if ([string]::IsNullOrWhiteSpace($tok)) { continue }
+        if ($allStackNames -notcontains $tok) {
+            throw "Unknown stack pack '$tok'. Valid options: $($allStackNames -join ', '), all, none."
+        }
+        $set[$tok] = $true
+    }
+    return @($allStackNames | Where-Object { $set.ContainsKey($_) })
+}
+
 $enableMemory = $WithMemory.IsPresent
 $enableTunnel = $WithTunnel.IsPresent
 $resolvedQdrantMode = $QdrantMode
 $resolvedResponseLanguage = $ResponseLanguage
+$savedLiteMode = $false
+$savedStacks = @($allStackNames)
+
 if (Test-Path $addonsProfilePath) {
     try {
         $savedAddons = Get-Content -Path $addonsProfilePath -Raw -Encoding UTF8 | ConvertFrom-Json
         if ($savedAddons.centralMemory -eq $true) { $enableMemory = $true }
         if ($savedAddons.sshTunnel -eq $true) { $enableTunnel = $true }
+        if ($savedAddons.liteMode -eq $true) { $savedLiteMode = $true }
+        if ($null -ne $savedAddons.installedStacks) {
+            $parsedSaved = @()
+            foreach ($s in @($savedAddons.installedStacks)) {
+                $sn = ([string]$s).Trim().ToLowerInvariant()
+                if ($allStackNames -contains $sn -and ($parsedSaved -notcontains $sn)) {
+                    $parsedSaved += $sn
+                }
+            }
+            $savedStacks = @($parsedSaved)
+        }
         if ([string]::IsNullOrWhiteSpace($resolvedResponseLanguage) -and -not [string]::IsNullOrWhiteSpace([string]$savedAddons.responseLanguage)) {
             $resolvedResponseLanguage = ([string]$savedAddons.responseLanguage).Trim()
         }
@@ -116,31 +158,52 @@ if (Test-Path $addonsProfilePath) {
                 }
             }
         }
-        $summaryParts = "uiLanguage=$resolvedUiLanguage, responseLanguage=$(if ($resolvedResponseLanguage) { $resolvedResponseLanguage } else { 'English' }), centralMemory=$enableMemory, qdrantMode=$resolvedQdrantMode, sshTunnel=$enableTunnel"
+        $summaryParts = "uiLanguage=$resolvedUiLanguage, responseLanguage=$(if ($resolvedResponseLanguage) { $resolvedResponseLanguage } else { 'English' }), centralMemory=$enableMemory, qdrantMode=$resolvedQdrantMode, sshTunnel=$enableTunnel, liteMode=$savedLiteMode"
         Write-Host (Get-I18nText -Key "update_addons_found" -Args @($summaryParts)) -ForegroundColor Gray
     } catch {
         Write-Host (Get-I18nText -Key "update_addons_warn" -Args @($addonsProfilePath)) -ForegroundColor Yellow
     }
 }
 
+$effectiveLite = $Lite.IsPresent
+if (-not [string]::IsNullOrWhiteSpace($Stacks)) {
+    $targetStacks = Resolve-UpdateStacks -RawStacks $Stacks
+} elseif ($Lite.IsPresent) {
+    $targetStacks = @()
+} else {
+    $targetStacks = @($savedStacks)
+    $effectiveLite = $savedLiteMode
+}
+
+if (-not [string]::IsNullOrWhiteSpace($AddStacks)) {
+    $addedStacks = Resolve-UpdateStacks -RawStacks $AddStacks
+    $mergedSet = @{}
+    foreach ($s in $targetStacks) { $mergedSet[$s] = $true }
+    foreach ($s in $addedStacks) { $mergedSet[$s] = $true }
+    $targetStacks = @($allStackNames | Where-Object { $mergedSet.ContainsKey($_) })
+}
+
 if ([string]::IsNullOrWhiteSpace($resolvedResponseLanguage)) {
     $resolvedResponseLanguage = "English"
 }
 
+$stacksArg = if ($targetStacks.Count -gt 0) { $targetStacks -join "," } else { "none" }
 $installArgs = @{
     GeminiMdMode     = $GeminiMdMode
     ResponseLanguage = $resolvedResponseLanguage
     UiLanguage       = $resolvedUiLanguage
+    Stacks           = $stacksArg
     NonInteractive   = $true
 }
+if ($effectiveLite) { $installArgs["Lite"] = $true }
 if ($WithSecurityTools.IsPresent) { $installArgs["WithSecurityTools"] = $true }
-if ($enableMemory) {
+if ($enableMemory -and -not $effectiveLite) {
     $installArgs["WithMemory"] = $true
     if (-not [string]::IsNullOrWhiteSpace($resolvedQdrantMode)) {
         $installArgs["QdrantMode"] = $resolvedQdrantMode
     }
 }
-if ($enableTunnel) { $installArgs["WithTunnel"] = $true }
+if ($enableTunnel -and -not $effectiveLite) { $installArgs["WithTunnel"] = $true }
 
 Write-Host ("`n" + (Get-I18nText -Key "update_run_install" -Args @($GeminiMdMode))) -ForegroundColor Yellow
 $global:LASTEXITCODE = 0

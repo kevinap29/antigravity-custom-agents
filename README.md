@@ -11,7 +11,7 @@
 [![RTK](https://img.shields.io/badge/RTK-Token%20Optimizer-10B981?style=flat-square)](https://github.com/rtk-ai/rtk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
-Ready-to-use collection of **10 Custom Agents**, **2 Modular Plugins (`antigravity-sdlc` bundle + `rtk` Token Optimizer)**, **Deterministic Quality/Security Gate**, **Optional Central Memory MCP (Qdrant)**, and a **Slim Personal Developer Profile (`GEMINI.md`)** for **Antigravity / Gemini CLI**. Designed for full-stack SDLC workflows (.NET Core/CQRS, Legacy ASP.NET WebForms, SvelteKit, .NET MAUI Hybrid Blazor, SQLite/SQL Server, and Docker/Portainer/Harbor VPS).
+Ready-to-use collection of **11 Custom Agents** (7 Core + 4 optional Stack Add-on packs), **2 Modular Plugins (`antigravity-sdlc` bundle + `rtk` Token Optimizer)**, **Deterministic Quality/Security Gate**, **Optional Central Memory MCP (Qdrant)**, **Cross-IDE Exporter**, and a **Slim Personal Developer Profile (`GEMINI.md`)** for **Antigravity / Gemini CLI**. Designed for full-stack SDLC workflows (.NET Core/CQRS, Legacy ASP.NET WebForms, SvelteKit, .NET MAUI Hybrid Blazor, SQLite/SQL Server, general ecosystems via `fullstack-engineer`, and Docker/Portainer/Harbor VPS).
 
 ---
 
@@ -37,9 +37,9 @@ chmod +x install.sh && ./install.sh
 
 ## ✨ Key Features (v2.1 Modular Plugin Bundle)
 
-- **10 Structured Custom Agents:** 2 Main Agents (`team-lead` & `pr-fixer`) and 8 domain-specialist Subagents (including read-only `code-explorer` on `flash`).
+- **11 Structured Custom Agents (7 Core + 4 Stack Packs):** 2 Main Agents (`team-lead` & `pr-fixer`), 5 Core Subagents (including read-only `code-explorer` on `flash` and convention-driven generalist `fullstack-engineer`), plus 4 optional Stack Add-on Specialists (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`).
 - **Modular `antigravity-sdlc` Plugin (`plugins/antigravity-sdlc/`):**
-  - **Bundled 3 Domain Skills (`skills/`):** Reusable patterns (WebForms, SvelteKit/MAUI, Portainer/Harbor) packaged cleanly inside the plugin.
+  - **Bundled 5 Core Domain Skills (`skills/`):** Reusable stack-footgun patterns (`dotnet-webforms-patterns`, `frontend-mobile-patterns`, `portainer-harbor-deploy`, `dotnet-cqrs-patterns`, `db-sql-patterns`) always kept in Core so `fullstack-engineer` retains guardrails even when specialist add-ons are not installed.
   - **Auto-Updated Engineering Rules (`rules/ENGINEERING_RULES.md`):** Static rules (DB-first, Git branching, Searchable Dropdown, DRY/KISS, Zero Regression, Doc Sync, PowerShell & RTK) live in the plugin so `update` refreshes them cleanly without overwriting your personal `GEMINI.md`.
   - **Deterministic `PreToolUse` Guardrails (`hooks/sdlc-guardrails.mjs`):** Zero-dependency Node.js hook that blocks `git push` to `main`/`master`/`develop`, direct DB CLIs (`sqlcmd`, `sqlite3`, `psql`, `mysql`), and EF Core Code-First migrations (`dotnet ef migrations` / `dotnet ef database update`), with optional fail-closed per-repo opt-out via `.antigravity-sdlc.json` or `AGENTS.md` (git/destructive safety remains non-overridable). Auto-disables safely if `node` is not installed.
 - **Independent RTK Plugin (`plugins/rtk/`):** Standalone 3rd-party token optimizer hook (`rtk hook antigravity`) kept separate so it can be toggled or updated independently.
@@ -60,47 +60,56 @@ chmod +x install.sh && ./install.sh
 
 ```text
 antigravity-custom-agents/
-├── agents/                     # 10 custom agent definitions (.md, token-efficient English)
-│   ├── team-lead.md            # Main Agent: SDLC Architect, Ratio Gate & Orchestrator
+├── agents/                     # 11 custom agent definitions (.md, token-efficient English)
+│   ├── team-lead.md            # Main Agent: SDLC Architect, Ratio/Express Gate & Orchestrator
 │   ├── pr-fixer.md             # Main Agent: PR / AI code review auto-fixer
-│   ├── code-explorer.md        # Subagent: Read-only Phase 0 codebase discovery (flash)
-│   ├── dotnet-backend.md       # Subagent: C# / .NET Core / CQRS backend
-│   ├── webforms-legacy.md      # Subagent: Legacy .NET Framework / ASP.NET WebForms
-│   ├── frontend-mobile.md      # Subagent: SvelteKit & .NET MAUI Hybrid Blazor
-│   ├── db-engineer.md          # Subagent: SQLite (WAL) & SQL Server (T-SQL)
-│   ├── devops-release.md       # Subagent: Git, CI/CD, Docker/Portainer/Harbor, VPS
-│   ├── ui-prototyper.md        # Subagent: Standalone HTML prototyping + Package Alignment
-│   └── qa-auditor.md           # Subagent: Code quality, build, security & parity auditor
+│   ├── code-explorer.md        # Core Subagent: Read-only Phase 0 discovery (flash)
+│   ├── fullstack-engineer.md   # Core Subagent: Convention-driven generalist + on-demand SKILL.md
+│   ├── dotnet-backend.md       # Stack Pack (dotnet): C# / .NET Core / CQRS backend
+│   ├── webforms-legacy.md      # Stack Pack (webforms): Legacy .NET Framework / ASP.NET WebForms
+│   ├── frontend-mobile.md      # Stack Pack (frontend-mobile): SvelteKit & .NET MAUI Hybrid Blazor
+│   ├── db-engineer.md          # Stack Pack (db): SQLite (WAL) & SQL Server (T-SQL)
+│   ├── devops-release.md       # Core Subagent: Git, CI/CD, Docker/Portainer/Harbor, VPS
+│   ├── ui-prototyper.md        # Core Subagent: Standalone HTML prototyping + Package Alignment
+│   └── qa-auditor.md           # Core Subagent: Code quality, build, security & parity auditor
 ├── plugins/                    # 2 independent Antigravity plugins
 │   ├── antigravity-sdlc/       # Modular SDLC bundle (skills, rules, PreToolUse guardrails)
 │   │   ├── plugin.json         # Plugin metadata (v2.1.0)
 │   │   ├── hooks.json          # PreToolUse guardrail hook config (auto-resolved on install)
 │   │   ├── hooks/
-│   │   │   └── sdlc-guardrails.mjs # Node.js guardrail (protected branches, DB CLI, EF migrations)
+│   │   │   ├── sdlc-guardrails.mjs # Guardrail entrypoint (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
+│   │   │   └── lib/            # Modular parser, config presets, git/db/wipe rules
 │   │   ├── rules/
 │   │   │   ├── ENGINEERING_RULES.md # Static engineering guardrails (auto-updated)
-│   │   │   └── TEAM_LEAD_OPTIONAL_GATES.md # On-demand Graphify, MCP Fit & Central Memory gates
+│   │   │   └── TEAM_LEAD_OPTIONAL_GATES.md # On-demand Graphify, MCP Fit, Preset, Stack-Pack & Memory gates
 │   │   ├── scripts/
 │   │   │   ├── verify-gate.mjs # Cross-platform deterministic build/test + security gate
 │   │   │   └── verify-gate.ps1 # Backward-compatible PowerShell wrapper for verify-gate.mjs
-│   │   └── skills/             # 3 bundled domain skills
+│   │   └── skills/             # 5 bundled Core domain skills
 │   │       ├── dotnet-webforms-patterns/SKILL.md
 │   │       ├── frontend-mobile-patterns/SKILL.md
-│   │       └── portainer-harbor-deploy/SKILL.md
+│   │       ├── portainer-harbor-deploy/SKILL.md
+│   │       ├── dotnet-cqrs-patterns/SKILL.md
+│   │       └── db-sql-patterns/SKILL.md
 │   └── rtk/                    # Independent RTK token optimizer plugin
 │       ├── plugin.json         # RTK plugin metadata
 │       ├── hooks.json          # PreToolUse hook (rtk hook antigravity)
 │       └── rules/AGENTS.md     # RTK usage & output recovery rules
-├── scripts/                    # Shared CLI i18n helpers & optional SSH Tunnel scripts
-│   ├── i18n.ps1                # Shared EN/ID message catalog & resolver (PowerShell)
-│   ├── i18n.sh                 # Shared EN/ID message catalog & resolver (Bash 3.2+)
+├── scripts/                    # Unified CLI, i18n SSOT, Cross-IDE Exporter & SSH Tunnel
+│   ├── cli.mjs                 # Unified Node.js lifecycle CLI (--lite, --stacks, --add-stacks)
+│   ├── export-agents.mjs       # Cross-IDE exporter (Claude Code, Cursor, Codex AGENTS.md)
+│   ├── i18n.catalog.json       # Canonical EN/ID message catalog (Single Source of Truth)
+│   ├── i18n.ps1                # PowerShell i18n loader & resolver
+│   ├── i18n.sh                 # Bash 3.2+ i18n loader & resolver
 │   ├── qdrant-tunnel.ps1       # Auto-reconnecting SSH tunnel (env/param-based)
 │   └── qdrant-tunnel-hidden.vbs# Hidden Windows Task Scheduler launcher (%USERPROFILE%)
 ├── tests/                      # Automated unit & rule-drift tests (node --test + unittest)
-│   ├── sdlc-guardrails.test.mjs # Guardrail hook regression tests
-│   ├── verify-gate.test.mjs     # Monorepo & stack detection gate tests
-│   ├── i18n-cli.test.mjs        # CLI i18n EN/ID parity & headless E2E tests
-│   └── test_central_memory_mcp.py # Central Memory MCP + rule consistency tests
+│   ├── sdlc-guardrails.test.mjs # Guardrail hook, preset & fail-closed regression tests
+│   ├── verify-gate.test.mjs     # Monorepo, extra stacks, custom commands & plan-hygiene tests
+│   ├── i18n-cli.test.mjs        # CLI i18n catalog EN/ID parity & headless E2E tests
+│   ├── cli.test.mjs             # Unified CLI --lite / --stacks / --add-stacks E2E tests
+│   ├── export-agents.test.mjs   # Cross-IDE exporter unit & CLI tests
+│   └── test_central_memory_mcp.py # Central Memory MCP + rule/agent consistency tests
 ├── mcp/                        # Central Memory MCP Server (Optional)
 │   ├── central_memory_mcp.py   # Qdrant + fastembed MCP (structural blueprint staleness check)
 │   └── requirements.txt        # Python dependencies (qdrant-client[fastembed], fastmcp)
@@ -109,6 +118,7 @@ antigravity-custom-agents/
 │   └── ARCHITECTURE_NOTES.md
 ├── templates/                  # Starter templates (project & personal profile)
 │   ├── .antigravityignore      # Token-saving ignore rules (bin/, obj/, node_modules/, etc.)
+│   ├── .gitignore              # Starter .gitignore (.gemini/plans/, graphify-out/, build dirs)
 │   ├── AGENTS.md               # Project conventions & build/test template
 │   └── GEMINI.md               # Slim Personal Developer Profile template (installed to ~/.gemini/)
 ├── CHEATSHEET.md / .id.md      # Real-world prompt examples (English & Bahasa Indonesia)
@@ -123,28 +133,31 @@ antigravity-custom-agents/
 └── README.md / README.id.md    # Bilingual documentation (English & Bahasa Indonesia)
 ```
 
-### Custom Agents Overview (10 Agents)
+### Custom Agents Overview (11 Agents: 7 Core + 4 Stack Packs)
 
 | Agent | Role | Primary Responsibility |
 | :--- | :--- | :--- |
-| `team-lead` | **Main Agent** | Isolated per-feature planning, 5-Lane Matrix, Delegation Ratio Profiles (`30-70` / `50-50`) + Pushback Gate, Graphify setup offer, Contract Freeze Gate, and Progressive Model Escalation. |
-| `pr-fixer` | **Main Agent** | Quota-efficient single-agent executor for PR / AI code review comments with minimal-diff fixes and copy-ready markdown replies. |
-| `code-explorer` | Subagent | Strictly read-only Phase 0 discovery (`flash`) for stack detection, Graphify check, target files, DRY helpers, and compact handover (`<= 60` lines). |
-| `dotnet-backend` | Subagent | C#, .NET Core / .NET 6–11, ASP.NET Core, Vertical Slice Architecture, CQRS, custom mediator, LINQ/EF Core, and `ISqliteConnectionFactory` / Dapper. |
-| `webforms-legacy` | Subagent | Zero-regression maintenance & features for legacy .NET Framework 4.x and ASP.NET WebForms (`.aspx`, `.ascx`, `.aspx.cs`, `.designer.cs`, `Web.config`, EF6/ADO.NET). |
-| `frontend-mobile` | Subagent | SvelteKit (UI, routing, server routes, Tailwind) and .NET MAUI Hybrid Blazor (Android/Desktop) with 1:1 Prototype Fidelity. |
-| `db-engineer` | Subagent | DB-first SQL schemas, idempotent migrations, indexing, SQLite (WAL mode, batch SQL), and SQL Server (T-SQL, stored procedures). |
-| `devops-release` | Subagent | Git workflows, GitHub Actions CI/CD, Dockerfile & Portainer Stacks, Harbor registry, `systemd`, `cloudflared` on Ubuntu VPS, and `.NET MAUI Hybrid Blazor` CI/CD. |
-| `ui-prototyper` | Subagent | Interactive standalone HTML prototypes aligned with the project's CSS framework, icon library, and chart library. |
-| `qa-auditor` | Subagent | Read-only quality & security audit, deterministic gate (`verify-gate.mjs` / `verify-gate.ps1`), API contract sync, Prototype Parity, DRY, Zero Regression, and Doc Sync. |
+| `team-lead` | **Main Agent (Core)** | Isolated per-feature planning, 5-Lane Matrix, `express` mode, Delegation Ratio Profiles (`30-70` / `50-50`) + Pushback Gate, Graphify/Preset/Stack-Pack offers, Contract Freeze Gate, and Progressive Model Escalation. |
+| `pr-fixer` | **Main Agent (Core)** | Quota-efficient single-agent executor for PR / AI code review comments with minimal-diff fixes and copy-ready markdown replies. |
+| `code-explorer` | Subagent (Core) | Strictly read-only Phase 0 discovery (`flash`) for stack detection, Graphify check, `Repo Preset Fit`, `Recommended Stack Pack`, target files, DRY helpers, and compact handover (`<= 60` lines). |
+| `fullstack-engineer` | Subagent (Core) | Slim convention-driven generalist following repo `AGENTS.md`, `context7` docs, and on-demand Core `SKILL.md` guardrails (handles general stacks or acts as in-session fallback when specialist add-ons aren't installed). |
+| `dotnet-backend` | Subagent (`dotnet` Pack) | C#, .NET Core / .NET 6–11, ASP.NET Core, Vertical Slice Architecture, CQRS, custom mediator, LINQ/EF Core, and `ISqliteConnectionFactory` / Dapper. |
+| `webforms-legacy` | Subagent (`webforms` Pack) | Zero-regression maintenance & features for legacy .NET Framework 4.x and ASP.NET WebForms (`.aspx`, `.ascx`, `.aspx.cs`, `.designer.cs`, `Web.config`, EF6/ADO.NET). |
+| `frontend-mobile` | Subagent (`frontend-mobile` Pack) | SvelteKit (UI, routing, server routes, Tailwind) and .NET MAUI Hybrid Blazor (Android/Desktop) with 1:1 Prototype Fidelity. |
+| `db-engineer` | Subagent (`db` Pack) | DB-first SQL schemas, idempotent migrations, indexing, SQLite (WAL mode, batch SQL), and SQL Server (T-SQL, stored procedures). |
+| `devops-release` | Subagent (Core) | Git workflows, GitHub Actions CI/CD, Dockerfile & Portainer Stacks, Harbor registry, `systemd`, `cloudflared` on Ubuntu VPS, and `.NET MAUI Hybrid Blazor` CI/CD. |
+| `ui-prototyper` | Subagent (Core) | Interactive standalone HTML prototypes aligned with the project's CSS framework, icon library, and chart library. |
+| `qa-auditor` | Subagent (Core) | Read-only quality & security audit (plus lightweight `flash` tier on small non-auth/non-DB Lane 2 diffs), deterministic gate (`verify-gate.mjs`), API contract sync, Prototype Parity, DRY, Zero Regression, and Doc Sync. |
 
 ### Included Plugins (2 Modular Plugins)
 
 1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.1.0):**
-   - **Bundled Skills (`skills/`):**
+   - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Legacy .NET Framework 4.x / ASP.NET WebForms patterns & static verification (non-SDK `.csproj`, `.designer.cs` sync, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: SvelteKit (Svelte 4 vs Svelte 5 runes) and .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, Windows target builds).
      - **`portainer-harbor-deploy`**: RAM-efficient Docker/Portainer Stack SOP on Ubuntu VPS and GitHub Actions workflows pushing to Harbor private registry.
+     - **`dotnet-cqrs-patterns`**: Core .NET 6–11 / CQRS / EF Core / DB-first / `CancellationToken` / SOLID footgun guardrails for `fullstack-engineer` fallback.
+     - **`db-sql-patterns`**: Core DB-first idempotent `.sql`, SQLite WAL, and SQL Server T-SQL (`XACT_ABORT`, covering indexes) footgun guardrails for `fullstack-engineer` fallback.
    - **Engineering Rules (`rules/ENGINEERING_RULES.md`):** Auto-injected static guardrails (DB-first, Git branching, searchable dropdowns, DRY/KISS, Zero Regression, Doc Sync, PowerShell & RTK) updated automatically without touching your personal `GEMINI.md`.
    - **Deterministic `PreToolUse` Guardrails (`hooks/sdlc-guardrails.mjs`):** Zero-dependency Node.js hook blocking `git push` to `main`/`master`/`develop`, direct DB CLI invocations (`sqlcmd`, `sqlite3`, `psql`, `mysql`), and EF Core Code-First migrations (`dotnet ef migrations` / `dotnet ef database update`). Requires `node`; if unavailable, the installer safely sets `"enabled": false`.
 2. **`plugins/rtk/` (RTK Token Optimizer — Independent):**
@@ -310,15 +323,22 @@ bash uninstall.sh
 - **Team Project Templates (`templates/`):**
   - Copy `templates/.antigravityignore` to your project root as `.antigravityignore` to keep build folders (`bin/`, `obj/`, `node_modules/`, `.svelte-kit/`, `*.db-wal`, etc.) out of context.
   - Copy `templates/AGENTS.md` to your project root as `AGENTS.md` and fill in your stack and build/test commands.
-- **Per-Repo Guardrail Opt-Out (Third-Party / Client Repos):** By default, strict DB-first and searchable-dropdown rules apply everywhere. For third-party repos that intentionally use EF Core migrations, specific DB CLIs, or native `<select>` elements, add `.antigravity-sdlc.json` at the repo root (or an inline `<!-- antigravity-sdlc: allowEfMigrations=true, dropdownPolicy=off -->` marker in `AGENTS.md`):
+- **Per-Repo Guardrail Presets, Custom Verify Commands & Opt-Out (Third-Party / Client Repos):** By default, strict DB-first and searchable-dropdown rules apply everywhere. For third-party repos that intentionally use EF Core migrations, specific DB CLIs, native `<select>` elements, or custom build/test stacks, add `.antigravity-sdlc.json` at the repo root (or an inline `<!-- antigravity-sdlc: allowEfMigrations=true, dropdownPolicy=off -->` marker in `AGENTS.md`):
   ```json
   {
-    "allowEfMigrations": true,
+    "preset": "third-party-relaxed",
     "allowDirectDbCli": ["sqlite3"],
-    "dropdownPolicy": "relaxed"
+    "customVerifyCommands": [
+      { "name": "Go unit tests", "command": "go", "args": ["test", "./..."] }
+    ]
   }
   ```
-  `allowDirectDbCli` accepts `boolean` or an array of lowercase CLI names (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` accepts `"strict" | "relaxed" | "off"`. Env overrides `SDLC_ALLOW_EF_MIGRATIONS=1` and `SDLC_ALLOW_DB_CLI=1` are also supported. Git/destructive-wipe safety rules are **never** overridable.
+  Supported `"preset"` values: `"db-first-strict"` (default), `"code-first"`, and `"third-party-relaxed"` (explicit fields override preset defaults). `allowDirectDbCli` accepts `boolean` or an array of lowercase CLI names (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` accepts `"strict" | "relaxed" | "off"`. Env overrides `SDLC_ALLOW_EF_MIGRATIONS=1`, `SDLC_ALLOW_DB_CLI=1`, and `SDLC_GUARDRAIL_FAIL_CLOSED=1` (deny malformed hook stdin payloads instead of fail-open) are also supported. Git/destructive-wipe safety rules are **never** overridable. *(Security Boundary: `PreToolUse` hooks are a deterministic LLM safety net, not a substitute for remote GitHub/GitLab branch protection rulesets.)*
+- **Lite Install, Stack Packs & Cross-IDE Export (`scripts/cli.mjs`, `scripts/export-agents.mjs`):**
+  - **Lite Mode (`-Lite` / `--lite`):** Installs Core stack-neutral agents (`team-lead`, `pr-fixer`, `code-explorer`, `devops-release`, `ui-prototyper`, `qa-auditor`, `fullstack-engineer`), `plugins/antigravity-sdlc/` (including all 5 Core `skills/*/SKILL.md` — `dotnet-webforms-patterns`, `frontend-mobile-patterns`, `portainer-harbor-deploy`, `dotnet-cqrs-patterns`, `db-sql-patterns`), and `templates/GEMINI.md` without RTK, Central Memory, or security scanners.
+  - **Optional Stack Add-ons (`-Stacks` / `--stacks=all|none|dotnet,webforms,frontend-mobile,db` & `-AddStacks` / `--add-stacks=`):** Toggle specialist agents (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`) per machine while keeping `fullstack-engineer` + Core `SKILL.md` guardrails available in-session.
+  - **Cross-IDE Exporter:** Run `node scripts/export-agents.mjs --target=claude|cursor|codex|all --out=<dir>` to compile `agents/*.md` + `ENGINEERING_RULES.md` into `.claude/agents/*.md`, `.cursor/rules/*.mdc`, or a unified `AGENTS.md`.
+  - **Plan Hygiene (`templates/.gitignore`):** Copy `templates/.gitignore` to ignore `.gemini/plans/` and `graphify-out/` by default; `verify-gate.mjs` emits a non-failing `[WARN]` when active `.gemini/plans/*.md` exceeds 10 files.
 - **MCP Config (`mcp_config.example.json`):** Reference entries for `context7`, `fetch`, `sqlite`, `central_memory`, `central_memory_local`, plus optional code-navigation MCPs (`jcodemunch`, `tokensave`, `serena`) to merge into `~/.gemini/antigravity/mcp_config.json`.
 
 ### Optional UI, Docs & Browser Verification MCPs / Skills (Silent Skip When Absent)
@@ -352,7 +372,7 @@ All code-navigation MCPs use **Silent Skip** when absent from `<mcp_servers>`, o
 2. Confirm `team-lead` and `pr-fixer` appear in your agent list.
 3. Run a quick smoke test with `team-lead`:
    > *"List all available subagents and skills in my current setup."*
-4. Verify all 8 subagents (`code-explorer`, `dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`, `devops-release`, `ui-prototyper`, `qa-auditor`) and `GEMINI.md` guardrails are recognized.
+4. Verify all 9 subagents (`code-explorer`, `fullstack-engineer`, `dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`, `devops-release`, `ui-prototyper`, `qa-auditor` — or the 5 Core subagents if installed with `--lite`) and `GEMINI.md` guardrails are recognized.
 
 ---
 

@@ -180,6 +180,156 @@ function detectNodeProjects(targetDir) {
   return projects;
 }
 
+/**
+ * Lightweight stack auto-detection for Go (`go.mod`), Rust (`Cargo.toml`),
+ * and PHP/Composer (`composer.json` with `scripts.test`).
+ */
+function detectExtraStacks(targetDir) {
+  const resolvedDir = path.resolve(targetDir);
+  const hasGo = fs.existsSync(path.join(resolvedDir, "go.mod"));
+  const hasRust = fs.existsSync(path.join(resolvedDir, "Cargo.toml"));
+
+  let hasComposerTest = false;
+  const composerPath = path.join(resolvedDir, "composer.json");
+  if (fs.existsSync(composerPath)) {
+    try {
+      const composer = JSON.parse(fs.readFileSync(composerPath, "utf8"));
+      const testScript = composer?.scripts?.test;
+      hasComposerTest =
+        (typeof testScript === "string" && testScript.trim().length > 0) ||
+        (Array.isArray(testScript) && testScript.length > 0);
+    } catch {
+      hasComposerTest = false;
+    }
+  }
+
+  return { hasGo, hasRust, hasComposerTest };
+}
+
+function splitCommandString(raw) {
+  const parts = [];
+  let current = "";
+  let quote = null;
+  let inToken = false;
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (quote) {
+      if (ch === "\\" && quote === '"' && i + 1 < raw.length && (raw[i + 1] === '"' || raw[i + 1] === "\\")) {
+        current += raw[++i];
+      } else if (ch === quote) {
+        quote = null;
+      } else {
+        current += ch;
+      }
+      inToken = true;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      inToken = true;
+      continue;
+    }
+    if (ch === " " || ch === "\t") {
+      if (inToken) {
+        parts.push(current);
+        current = "";
+        inToken = false;
+      }
+      continue;
+    }
+    current += ch;
+    inToken = true;
+  }
+  if (inToken) {
+    parts.push(current);
+  }
+  return parts;
+}
+
+/**
+ * Loads optional `customVerifyCommands` from `<targetDir>/.antigravity-sdlc.json`.
+ * Supports `{ name?, command, args?, cwd? }` objects or simple string commands.
+ */
+function loadCustomVerifyCommands(targetDir) {
+  const resolvedDir = path.resolve(targetDir);
+  const configPath = path.join(resolvedDir, ".antigravity-sdlc.json");
+  if (!fs.existsSync(configPath)) {
+    return [];
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(fs.readFileSync(configPath, "utf8"));
+  } catch {
+    return [];
+  }
+
+  if (!Array.isArray(parsed?.customVerifyCommands)) {
+    return [];
+  }
+
+  const commands = [];
+  for (const entry of parsed.customVerifyCommands) {
+    if (typeof entry === "string" && entry.trim().length > 0) {
+      const tokens = splitCommandString(entry.trim());
+      if (tokens.length > 0) {
+        commands.push({
+          name: `custom: ${entry.trim()}`,
+          command: tokens[0],
+          args: tokens.slice(1),
+          cwd: resolvedDir,
+        });
+      }
+      continue;
+    }
+
+    if (entry && typeof entry === "object" && typeof entry.command === "string" && entry.command.trim().length > 0) {
+      const args = Array.isArray(entry.args)
+        ? entry.args.filter((a) => typeof a === "string")
+        : [];
+      const cwd =
+        typeof entry.cwd === "string" && entry.cwd.trim().length > 0
+          ? path.resolve(resolvedDir, entry.cwd.trim())
+          : resolvedDir;
+      const name =
+        typeof entry.name === "string" && entry.name.trim().length > 0
+          ? entry.name.trim()
+          : `custom: ${entry.command.trim()}`;
+      commands.push({
+        name,
+        command: entry.command.trim(),
+        args,
+        cwd,
+      });
+    }
+  }
+
+  return commands;
+}
+
+/**
+ * Counts direct `*.md` children under `<targetDir>/.gemini/plans`
+ * (excluding subdirectories such as `archive/`).
+ */
+function countActivePlans(targetDir) {
+  const plansDir = path.join(path.resolve(targetDir), ".gemini", "plans");
+  let entries;
+  try {
+    entries = fs.readdirSync(plansDir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+
+  let count = 0;
+  for (const entry of entries) {
+    if (entry.isFile() && entry.name.toLowerCase().endsWith(".md")) {
+      count++;
+    }
+  }
+  return count;
+}
+
 function isCommandAvailable(cmd) {
   const locator = process.platform === "win32" ? "where" : "which";
   const result = spawnSync(locator, [cmd], {
@@ -457,6 +607,39 @@ function runVerifyGate(options = {}) {
     }
   }
 
+  // 3b. Extra Stacks Detection (Go, Rust, PHP/Composer)
+  const extraStacks = detectExtraStacks(resolvedDir);
+  if (extraStacks.hasGo) {
+    if (isCommandAvailable("go")) {
+      runStep("go test", "go", ["test", "./..."], resolvedDir);
+    } else {
+      summary.push("[SKIP] go test (go not installed)");
+    }
+  }
+  if (extraStacks.hasRust) {
+    if (isCommandAvailable("cargo")) {
+      runStep("cargo test", "cargo", ["test"], resolvedDir);
+    } else {
+      summary.push("[SKIP] cargo test (cargo not installed)");
+    }
+  }
+  if (extraStacks.hasComposerTest) {
+    if (isCommandAvailable("composer")) {
+      const isWin = process.platform === "win32";
+      runStep("composer test", isWin ? "composer.bat" : "composer", ["test"], resolvedDir, {
+        shell: isWin,
+      });
+    } else {
+      summary.push("[SKIP] composer test (composer not installed)");
+    }
+  }
+
+  // 3c. Custom Verify Commands (.antigravity-sdlc.json)
+  const customCommands = loadCustomVerifyCommands(resolvedDir);
+  for (const custom of customCommands) {
+    runStep(custom.name, custom.command, custom.args, custom.cwd);
+  }
+
   // 4. Static Security Scanners (unless --skip-security)
   if (!skipSecurity) {
     if (isCommandAvailable("gitleaks")) {
@@ -501,7 +684,7 @@ function runVerifyGate(options = {}) {
 
   if (executedBuildTestSteps === 0) {
     summary.push(
-      "[WARN] No build/test stack detected (.NET, Node, Python) — 0 build/test checks executed. Run stack-specific verification manually."
+      "[WARN] No build/test stack detected (.NET, Node, Python, Go, Rust, PHP/Composer, customVerifyCommands) — 0 build/test checks executed. Run stack-specific verification manually."
     );
     if (strict) {
       failed = true;
@@ -511,6 +694,13 @@ function runVerifyGate(options = {}) {
   if (!skipSecurity && executedSecuritySteps === 0) {
     summary.push(
       "[WARN] No static security scanners (gitleaks, semgrep, trivy) installed — 0 security scans executed."
+    );
+  }
+
+  const activePlansCount = countActivePlans(resolvedDir);
+  if (activePlansCount > 10) {
+    summary.push(
+      `[WARN] Found ${activePlansCount} active plan files in .gemini/plans/ (> 10). Archive completed plans to .gemini/plans/archive/ to keep the workspace tidy.`
     );
   }
 
@@ -540,6 +730,9 @@ export {
   findFilesByPredicate,
   detectDotnetProjects,
   detectNodeProjects,
+  detectExtraStacks,
+  loadCustomVerifyCommands,
+  countActivePlans,
   parseArgs,
   runVerifyGate,
 };

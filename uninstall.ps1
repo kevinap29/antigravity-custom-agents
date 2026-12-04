@@ -2,7 +2,7 @@
 .SYNOPSIS
     Safe and idempotent rollback / uninstall for Antigravity Custom Agents bundle components.
 .DESCRIPTION
-    Removes only the 10 bundled agents (and legacy bundled agents if still present), antigravity-sdlc plugin
+    Removes only the 11 bundled agents (and legacy bundled agents if still present), antigravity-sdlc plugin
     (including 3 legacy bundled skills if still present), RTK plugin, and deterministic gate scripts
     (verify-gate.mjs & verify-gate.ps1) from ~/.gemini without touching personal files, custom agents/skills, or GEMINI.md.
 .PARAMETER UiLanguage
@@ -56,12 +56,20 @@ $bundleAgents = @(
     "devops-release.md",
     "dotnet-backend.md",
     "frontend-mobile.md",
+    "fullstack-engineer.md",
     "pr-fixer.md",
     "qa-auditor.md",
     "team-lead.md",
     "ui-prototyper.md",
     "webforms-legacy.md"
 )
+
+$nodeCmdPre = Get-Command node -ErrorAction SilentlyContinue
+$cliMjs = Join-Path $scriptRoot "scripts\cli.mjs"
+if (($null -ne $nodeCmdPre) -and (Test-Path -LiteralPath $cliMjs)) {
+    & $nodeCmdPre.Source $cliMjs uninstall "--ui-language=$resolvedUiLanguage"
+    exit $LASTEXITCODE
+}
 
 $legacyBundleAgents = @(
     "db-data-engineer.md",

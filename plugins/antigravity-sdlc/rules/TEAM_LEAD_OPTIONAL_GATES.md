@@ -27,7 +27,22 @@ Load and apply only the matching section below when triggered by `team-lead`. Ot
 - **Scope:** Lane 2 (`standard`) and Lane 3 (`complex`) only; skip silently on Lane 0, Lane 1A, and Lane 1B.
 - **Procedure:** Read `MCP Fit:` from `code-explorer`. If the repo is `Small (<30 files)`, `WebForms-heavy`, or `MAUI-full-sln` (without `.slnf`) and heavy/unsuitable MCPs (`jcodemunch`/`tokensave`/`serena`) are active in `<mcp_servers>`, emit a 1-time non-blocking tip advising the user to skip/disable them for this project (or use a `.slnf` backend filter for `Serena`) while subagents automatically skip them.
 
-## 4. Central Memory Sync & Prune (Phase 5)
+## 4. Repo Preset Offer Gate (Phase 0 — Lane 2/3 Only)
+- **Scope:** Lane 2 (`standard`) and Lane 3 (`complex`) only; skip silently when `.antigravity-sdlc.json` already exists or `Repo Preset Fit:` is `db-first-strict`.
+- **Procedure:** When `code-explorer` detects an existing EF Core Code-First repo (`Migrations/` or `*DbContextModelSnapshot.cs`) or third-party UI component library (`shadcn`, `MudBlazor`, `Radix`) and reports `Repo Preset Fit: code-first` or `third-party-relaxed` without `.antigravity-sdlc.json`, emit a 1-time non-blocking offer to create `.antigravity-sdlc.json` (e.g., `{ "preset": "code-first" }` or `{ "preset": "third-party-relaxed" }`) so `sdlc-guardrails.mjs` and `qa-auditor` match the repo's conventions. Remind the user that Git branch/force-push safety and destructive wipe protections remain strictly non-overridable.
+
+## 5. Stack-Pack Missing-Offer Gate (Phase 0 — Lane 2/3 Only)
+- **Scope:** Lane 2 (`standard`) and Lane 3 (`complex`) only; skip silently when `Recommended Stack Pack:` is `none` or all recommended specialists are already present in `<subagents>`.
+- **Procedure:**
+  1. Map `Recommended Stack Pack` to specialist subagents: `dotnet` -> `dotnet-backend`, `webforms` -> `webforms-legacy`, `frontend-mobile` -> `frontend-mobile`, `db` -> `db-engineer`.
+  2. If a needed specialist is absent from `<subagents>`, emit a 1-time non-blocking offer with exact copy-ready commands:
+     - PowerShell: `.\update.ps1 -AddStacks <pack>`
+     - Bash: `bash update.sh --add-stacks=<pack>`
+     *(Never run installer/updater scripts autonomously.)*
+  3. **Session-Snapshot Constraint:** Explicitly note that Antigravity freezes `<subagents>` at chat session start, so newly installed specialist agents activate in a **new chat session**.
+  4. **In-Session Fallback:** For high-risk stacks (`webforms-legacy`, MAUI Blazor), recommend installing the add-on and opening a new chat session—OR, if the user prefers continuing immediately in the current session, delegate to `fullstack-engineer` and pass the exact Core `SKILL.md` path (`plugins/antigravity-sdlc/skills/dotnet-webforms-patterns/SKILL.md`, `frontend-mobile-patterns/SKILL.md`, `dotnet-cqrs-patterns/SKILL.md`, or `db-sql-patterns/SKILL.md`).
+
+## 6. Central Memory Sync & Prune (Phase 5)
 - **Trigger:** Mandatory ONLY if `central_memory` is listed in `<mcp_servers>`. If `central_memory` is NOT in `<mcp_servers>`, skip silently without reading schema files or calling MCP.
 - **Procedure:**
   1. Read `<appDataDir>/mcp/central_memory/memory_store.json`.

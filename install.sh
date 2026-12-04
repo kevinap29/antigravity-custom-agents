@@ -11,6 +11,9 @@ QDRANT_MODE=""
 RESPONSE_LANGUAGE=""
 UI_LANGUAGE=""
 NON_INTERACTIVE=false
+LITE=false
+STACKS=""
+STACKS_SET=false
 
 for arg in "$@"; do
   case "$arg" in
@@ -36,11 +39,18 @@ for arg in "$@"; do
         exit 1
       fi
       ;;
+    --lite)
+      LITE=true
+      ;;
+    --stacks=*)
+      STACKS="${arg#*=}"
+      STACKS_SET=true
+      ;;
     --non-interactive)
       NON_INTERACTIVE=true
       ;;
     -h|--help)
-      echo "Usage: bash install.sh [--gemini-mode=prompt|overwrite|merge|skip] [--with-security-tools] [--with-memory] [--qdrant-mode=local|localhost|remote] [--response-language=<lang>] [--ui-language=en|id] [--non-interactive]"
+      echo "Usage: bash install.sh [--gemini-mode=prompt|overwrite|merge|skip] [--lite] [--stacks=all|none|dotnet,webforms,frontend-mobile,db] [--with-security-tools] [--with-memory] [--qdrant-mode=local|localhost|remote] [--response-language=<lang>] [--ui-language=en|id] [--non-interactive]"
       exit 0
       ;;
     *)
@@ -109,6 +119,30 @@ TARGET_GEMINI_MD="${GEMINI_DIR}/GEMINI.md"
 ADDONS_PROFILE="${GEMINI_DIR}/.addons.json"
 
 resolve_ui_language "${UI_LANGUAGE}" "${ADDONS_PROFILE}" "${IS_INTERACTIVE}" "false"
+
+CLI_MJS="${SCRIPT_DIR}/scripts/cli.mjs"
+if command -v node >/dev/null 2>&1 && [[ -f "${CLI_MJS}" ]]; then
+  if [[ "${LITE}" == "true" || ( "${IS_INTERACTIVE}" == "false" && "${WITH_MEMORY}" == "false" && "${WITH_SECURITY_TOOLS}" == "false" ) ]]; then
+    CLI_ARGS=("install" "--gemini-mode=${GEMINI_MD_MODE}" "--ui-language=${UI_LANGUAGE}")
+    if [[ "${IS_INTERACTIVE}" == "false" ]]; then
+      CLI_ARGS+=("--non-interactive")
+    fi
+    if [[ "${LITE}" == "true" ]]; then
+      CLI_ARGS+=("--lite")
+    fi
+    if [[ "${STACKS_SET}" == "true" ]]; then
+      CLI_ARGS+=("--stacks=${STACKS}")
+    fi
+    if [[ -n "${RESPONSE_LANGUAGE}" ]]; then
+      CLI_ARGS+=("--response-language=${RESPONSE_LANGUAGE}")
+    fi
+    cli_mjs_node="${CLI_MJS}"
+    if command -v cygpath >/dev/null 2>&1; then
+      cli_mjs_node="$(cygpath -m "${CLI_MJS}")"
+    fi
+    exec node "${cli_mjs_node}" "${CLI_ARGS[@]}"
+  fi
+fi
 
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -185,6 +219,63 @@ if [ "${TARGET_CONFIG_AGENTS}" -ef "${TARGET_ANTIGRAVITY_AGENTS}" ]; then
 fi
 
 # 1. Custom Agents
+stack_agent_for() {
+  case "$1" in
+    dotnet) echo "dotnet-backend.md" ;;
+    webforms) echo "webforms-legacy.md" ;;
+    frontend-mobile) echo "frontend-mobile.md" ;;
+    db) echo "db-engineer.md" ;;
+    *) return 1 ;;
+  esac
+}
+
+TARGET_STACKS=()
+if [[ "${STACKS_SET}" == "true" ]]; then
+  norm_stacks="$(printf '%s' "${STACKS}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+  if [[ -z "${norm_stacks}" ]]; then
+    echo "[ERROR] Invalid --stacks value: ''." >&2
+    exit 1
+  elif [[ "${norm_stacks}" == "all" ]]; then
+    TARGET_STACKS=("dotnet" "webforms" "frontend-mobile" "db")
+  elif [[ "${norm_stacks}" == "none" ]]; then
+    TARGET_STACKS=()
+  else
+    IFS=',' read -r -a _stack_tokens <<< "${norm_stacks}"
+    for tok in "${_stack_tokens[@]}"; do
+      if ! stack_agent_for "${tok}" >/dev/null 2>&1; then
+        echo "[ERROR] Unknown stack pack '${tok}'. Valid options: dotnet, webforms, frontend-mobile, db, all, none." >&2
+        exit 1
+      fi
+      already=false
+      for existing in "${TARGET_STACKS[@]+"${TARGET_STACKS[@]}"}"; do
+        if [[ "${existing}" == "${tok}" ]]; then already=true; fi
+      done
+      if [[ "${already}" == "false" ]]; then
+        TARGET_STACKS+=("${tok}")
+      fi
+    done
+  fi
+elif [[ "${LITE}" == "true" ]]; then
+  TARGET_STACKS=()
+else
+  TARGET_STACKS=("dotnet" "webforms" "frontend-mobile" "db")
+fi
+
+SELECTED_AGENTS=("code-explorer.md" "devops-release.md" "fullstack-engineer.md" "pr-fixer.md" "qa-auditor.md" "team-lead.md" "ui-prototyper.md")
+for s in "${TARGET_STACKS[@]+"${TARGET_STACKS[@]}"}"; do
+  SELECTED_AGENTS+=("$(stack_agent_for "${s}")")
+done
+
+is_selected_agent() {
+  local name="$1"
+  for sel in "${SELECTED_AGENTS[@]}"; do
+    if [[ "${sel}" == "${name}" ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 agent_count=0
 echo -e "${YELLOW}$(t "install_core1_start_unix")${NC}"
 LEGACY_BUNDLE_AGENTS=(
@@ -206,9 +297,24 @@ for legacy_agent in "${LEGACY_BUNDLE_AGENTS[@]}"; do
     fi
   done
 done
+for opt_stack in "dotnet" "webforms" "frontend-mobile" "db"; do
+  opt_file="$(stack_agent_for "${opt_stack}")"
+  if ! is_selected_agent "${opt_file}"; then
+    for agent_dir in "${TARGET_CONFIG_AGENTS}" "${TARGET_ANTIGRAVITY_AGENTS}"; do
+      opt_path="${agent_dir}/${opt_file}"
+      if [[ -e "${opt_path}" || -L "${opt_path}" ]]; then
+        rm -f "${opt_path}"
+        echo "$(t "install_core1_stack_removed" "${opt_path}")"
+      fi
+    done
+  fi
+done
 shopt -s nullglob
 for agent_file in "${SOURCE_AGENTS}"/*.md; do
   filename="$(basename "${agent_file}")"
+  if ! is_selected_agent "${filename}"; then
+    continue
+  fi
   cp -f "${agent_file}" "${TARGET_CONFIG_AGENTS}/${filename}"
   if [ "${SAME_AGENTS_DIR}" = false ]; then
     ln -sfn "${TARGET_CONFIG_AGENTS}/${filename}" "${TARGET_ANTIGRAVITY_AGENTS}/${filename}" || \
@@ -268,6 +374,9 @@ echo -e "  ${GREEN}$(t "install_core2_ok" "${TARGET_CONFIG_PLUGINS_SDLC}")${NC}"
 # 3. Plugin RTK
 echo ""
 echo -e "${YELLOW}$(t "install_core3_start")${NC}"
+if [[ "${LITE}" == "true" ]]; then
+  echo -e "  ${YELLOW}$(t "install_core3_rtk_lite_skip")${NC}"
+else
 rm -rf "${TARGET_CONFIG_PLUGINS_RTK}"
 mkdir -p "${TARGET_CONFIG_PLUGINS_RTK}"
 cp -R "${SOURCE_PLUGINS_RTK}/." "${TARGET_CONFIG_PLUGINS_RTK}/"
@@ -278,6 +387,7 @@ if command -v rtk >/dev/null 2>&1; then
 else
   echo -e "  ${YELLOW}$(t "install_core3_rtk_missing")${NC}"
   echo "$(t "install_core3_rtk_hint_manual_unix")"
+fi
 fi
 
 # 4. Core Scripts: verify-gate.mjs & verify-gate.ps1
@@ -368,6 +478,14 @@ else
   esac
 fi
 
+enable_memory=false
+resolved_qdrant_mode=""
+if [[ "${LITE}" == "true" ]]; then
+  echo ""
+  echo -e "  ${YELLOW}$(t "install_addona_lite_skip")${NC}"
+  echo -e "  ${YELLOW}$(t "install_addonb_lite_skip")${NC}"
+  echo -e "  ${YELLOW}$(t "install_addonc_lite_skip")${NC}"
+else
 # ------------------------------------------------------------
 # ADD-ON A: Security Scanners (gitleaks, trivy, optional semgrep)
 # ------------------------------------------------------------
@@ -573,6 +691,7 @@ if [[ "${enable_memory}" == "true" && "${resolved_qdrant_mode}" == "remote" ]]; 
 else
   echo "$(t "install_addonc_unix_skip" "${resolved_qdrant_mode:-non-remote}")"
 fi
+fi
 
 # ------------------------------------------------------------
 # Save Add-on Profile to ~/.gemini/.addons.json
@@ -583,6 +702,21 @@ else
   qdrant_mode_json="null"
 fi
 
+stacks_json="[]"
+if [[ ${#TARGET_STACKS[@]} -gt 0 ]]; then
+  stacks_json="["
+  first_s=true
+  for s in "${TARGET_STACKS[@]}"; do
+    if [[ "${first_s}" == "true" ]]; then
+      stacks_json="${stacks_json}\"${s}\""
+      first_s=false
+    else
+      stacks_json="${stacks_json}, \"${s}\""
+    fi
+  done
+  stacks_json="${stacks_json}]"
+fi
+
 escaped_lang="${resolved_response_language//\"/\\\"}"
 
 cat > "${ADDONS_PROFILE}" <<EOF
@@ -591,7 +725,9 @@ cat > "${ADDONS_PROFILE}" <<EOF
   "responseLanguage": "${escaped_lang}",
   "centralMemory": ${enable_memory},
   "qdrantMode": ${qdrant_mode_json},
-  "sshTunnel": false
+  "sshTunnel": false,
+  "liteMode": ${LITE},
+  "installedStacks": ${stacks_json}
 }
 EOF
 

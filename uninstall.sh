@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Safe and idempotent rollback / uninstall for Antigravity Custom Agents bundle components.
-# Removes only the 10 bundled agents (and legacy bundled agents if still present), antigravity-sdlc plugin
+# Removes only the 11 bundled agents (and legacy bundled agents if still present), antigravity-sdlc plugin
 # (including 3 legacy bundled skills), RTK plugin, and verify-gate.mjs & verify-gate.ps1 without touching other files in ~/.gemini.
 
 UI_LANGUAGE=""
@@ -59,12 +59,22 @@ BUNDLE_AGENTS=(
   "devops-release.md"
   "dotnet-backend.md"
   "frontend-mobile.md"
+  "fullstack-engineer.md"
   "pr-fixer.md"
   "qa-auditor.md"
   "team-lead.md"
   "ui-prototyper.md"
   "webforms-legacy.md"
 )
+
+CLI_MJS="${SCRIPT_DIR}/scripts/cli.mjs"
+if command -v node >/dev/null 2>&1 && [[ -f "${CLI_MJS}" ]]; then
+  cli_mjs_node="${CLI_MJS}"
+  if command -v cygpath >/dev/null 2>&1; then
+    cli_mjs_node="$(cygpath -m "${CLI_MJS}")"
+  fi
+  exec node "${cli_mjs_node}" uninstall "--ui-language=${UI_LANGUAGE}"
+fi
 
 LEGACY_BUNDLE_AGENTS=(
   "db-data-engineer.md"
