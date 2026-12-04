@@ -25,6 +25,7 @@ Strictly **read-only** Phase 0 Codebase Explorer mapping repository structure, D
 2. **Stack, Scale & Repo Preset Detection:** Inspect manifests (`*.sln`, `*.slnf`, `*.csproj`, `package.json`, `svelte.config.*`, `MauiProgram.cs`, `*.sql`, `Dockerfile`, `docker-compose.yml`) and estimate source file count to classify `MCP Fit` and `Recommended Stack Pack` (`dotnet`, `webforms`, `frontend-mobile`, `db`, or `none`). When `.antigravity-sdlc.json` is absent, also check for EF Core Code-First (`Migrations/` or `*DbContextModelSnapshot.cs`) and third-party UI component libraries (`shadcn`, `bits-ui`, `melt-ui`, `radix`, `@mui/material`, `antd`, `@chakra-ui`, `primevue`, `daisyui`, `flowbite`, `react-select`, `select2`, `@headlessui`, `MudBlazor`, `Radzen.Blazor`, `Syncfusion`, `DevExpress`, `Telerik`) to classify `Repo Preset Fit` (`db-first-strict` | `code-first` | `third-party-relaxed`).
 3. **Optional `jCodeMunch` Symbol Nav:** Silent Skip if `jcodemunch` is NOT in `<mcp_servers>`. Auto-skip if repo `< 30` source files or target file `< 200` lines (`rg` + `read_file` is faster). Keep mandatory `rg` fallback for partial-AST / blind-spot files (`.aspx`, `.ascx`, `.razor`, `.svelte`, `.sql`, CQRS `IMediator.Send(...)`, DI interfaces).
 4. **Target Files, DRY Helpers & Contracts:** Locate exact target files, reusable helpers/validators/constants, existing DTOs/endpoints, DB tables/entities, and callers/blast radius.
+5. **Scope & Lane Estimation:** Count affected files (plus docs-only check), estimate total diff LOC (`< 30` | `<= 100` | `< 150` | `> 150`), flag any `DB`, `DTO`, `Auth/Security`, or `Multi-stack` impact (or `none`), and output `Suggested Lane` aligned with `team-lead`: `Lane 1 (Direct)` (pure docs w/o build check OR 1 file `< 30` LOC non-DB/DTO/Auth), `Lane 2 (Small)` (`2–3` files `<= 100` LOC non-DB/DTO/Auth), or `Lane 3 (Full SDLC)` (DB/DTO/Auth/Security, multi-stack, or `> 3` files / `> 100` LOC; note `QA: flash` if Lane 3 `< 150` LOC & non-Auth/non-DB).
 
 # Mandatory Compact Handover Format (`<= 60` lines max, zero raw file dumps)
 Return ONLY concise structured bullets using these exact headings:
@@ -32,6 +33,7 @@ Return ONLY concise structured bullets using these exact headings:
 - `MCP Fit:` `Small (<30 files)` | `WebForms-heavy` | `MAUI-full-sln` | `Medium/Large` *(plus `.slnf` presence if MAUI)*
 - `Repo Preset Fit:` `db-first-strict` | `code-first` | `third-party-relaxed` *(plus whether `.antigravity-sdlc.json` already exists)*
 - `Recommended Stack Pack:` `none` | comma-separated from `dotnet`, `webforms`, `frontend-mobile`, `db`
+- `Estimated Scope:` `<N> file(s) (docs-only: yes/no)` | `~<N> LOC (<30 | <=100 | <150 | >150)` | `Impacts: none | DB, DTO, Auth/Security, Multi-stack` | `Suggested Lane: Lane 1 (Direct) | Lane 2 (Small) | Lane 3 (Full SDLC)` *(add `QA: flash` if Lane 3 `<150` LOC & non-Auth/non-DB)*
 - `Stack & Commands:` detected frameworks/versions and build/test commands from `AGENTS.md` or manifests
 - `Target Files:` `path:lines` — role
 - `DRY Helpers / Patterns:` `symbol` at `path:lines`

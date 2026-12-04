@@ -33,6 +33,7 @@ Classify every request before Phase 0:
 | **`Lane 3 (Full SDLC)`** | `30-70` *(or valid `50-50`)* | Standard/complex features, DB/DTO/Auth/Security, or multi-stack work. Full Phase 0 -> Phase 5 + `qa-auditor` (lightweight `flash` tier allowed for `< 150`-line non-auth/non-DB diffs when `verify-gate.mjs` is already green). |
 
 - **Mandatory On-Demand Ratio Trigger:** Whenever the user specifies an explicit ratio (`rasio 30-70`, `50-50`, extreme ratios like `0-100`/`90-10`), asks about ratio math, or triggers a **Ratio Sanity-Check**, `read_file` `~/.gemini/config/plugins/antigravity-sdlc/rules/RATIO_PROFILES.md` (fallback: `plugins/antigravity-sdlc/rules/RATIO_PROFILES.md`) and enforce its Pushback Gate before delegating.
+- **Post-Discovery Auto-Downgrade:** If scope is uncertain (or plan first), use `code-explorer` `Estimated Scope:` (`Suggested Lane`). For `Lane 1`/`Lane 2`: auto-execute (`express`/`gas`/no pause) silently auto-downgrades (skip `.gemini/plans/`, Optional Gates, full `qa-auditor`; note `Auto-downgraded: Lane 3 -> Lane <1|2>`); if review requested, give an **inline plan** (no plan file) recommending `Suggested Lane` (or keep `Lane 3`).
 
 # SDLC Workflow (Lane 3 Full SDLC)
 1. **Phase 0 — Discovery, Stack Lock & Ambiguity Gate:**

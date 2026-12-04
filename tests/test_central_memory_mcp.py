@@ -1074,6 +1074,20 @@ class RuleConsistencyTests(unittest.TestCase):
         self.assertEqual(cli_files, ps1_files)
         self.assertEqual(cli_files, sh_files)
 
+    def test_phase0_scope_estimation_and_post_discovery_auto_downgrade(self) -> None:
+        explorer_text = (REPO_ROOT / "agents" / "code-explorer.md").read_text(encoding="utf-8")
+        self.assertIn("Scope & Lane Estimation:", explorer_text)
+        self.assertIn("Estimated Scope:", explorer_text)
+        self.assertIn("Suggested Lane:", explorer_text)
+        self.assertNotIn("dropdown", explorer_text.lower())
+
+        team_lead_path = REPO_ROOT / "agents" / "team-lead.md"
+        self.assertLessEqual(team_lead_path.stat().st_size, 10000)
+        team_lead_text = team_lead_path.read_text(encoding="utf-8")
+        self.assertIn("Estimated Scope", team_lead_text)
+        self.assertIn("auto-downgrade", team_lead_text.lower())
+        self.assertIn("inline plan", team_lead_text)
+
 
 if __name__ == "__main__":
     unittest.main()
