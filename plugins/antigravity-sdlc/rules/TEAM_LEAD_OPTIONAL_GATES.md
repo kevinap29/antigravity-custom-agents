@@ -9,8 +9,8 @@ Load and apply only the matching section below when triggered by `team-lead`. Ot
   2. Call `call_mcp_tool` (`central_memory.memory_search`) for existing repo blueprints, architectural decisions, and patterns before scanning files.
   3. Record key findings (or `none`) in the active plan.
 
-## 2. Graphify Missing-Offer & Setup Command Gate (Phase 0 — Lane 2/3 Only)
-- **Scope:** Lane 2 (`standard`) and Lane 3 (`complex`) only; skip silently on Lane 0, Lane 1A, and Lane 1B.
+## 2. Graphify Missing-Offer & Setup Command Gate (Phase 0 — Lane 3 Only)
+- **Scope:** `Lane 3 (Full SDLC)` only; skip silently on `Lane 1 (Direct)` and `Lane 2 (Small)`.
 - **When `code-explorer` reports `Graphify: NOT_FOUND` AND `graphify` is NOT in `<mcp_servers>`:**
   - Proactively offer Graphify setup (non-blocking, once per feature before/alongside the Ambiguity Gate or Plan review) with exact copy-ready commands:
     1. Install CLI/package: `pip install graphifyy` *(or `uv tool install graphifyy`)*
@@ -23,16 +23,16 @@ Load and apply only the matching section below when triggered by `team-lead`. Ot
   - Emit a 1-time non-blocking tip recommending `graphify hook install` or `/graphify . --watch` if the graph looks stale or lacks a `post-commit` hook.
   - Fall back to `rg`/`read_file` for partial-AST files (`.aspx`, `.ascx`, `.razor`, `.svelte`, `.sql`).
 
-## 3. MCP Fit Warning Gate (Phase 0 — Lane 2/3 Only)
-- **Scope:** Lane 2 (`standard`) and Lane 3 (`complex`) only; skip silently on Lane 0, Lane 1A, and Lane 1B.
+## 3. MCP Fit Warning Gate (Phase 0 — Lane 3 Only)
+- **Scope:** `Lane 3 (Full SDLC)` only; skip silently on `Lane 1 (Direct)` and `Lane 2 (Small)`.
 - **Procedure:** Read `MCP Fit:` from `code-explorer`. If the repo is `Small (<30 files)`, `WebForms-heavy`, or `MAUI-full-sln` (without `.slnf`) and heavy/unsuitable MCPs (`jcodemunch`/`tokensave`/`serena`) are active in `<mcp_servers>`, emit a 1-time non-blocking tip advising the user to skip/disable them for this project (or use a `.slnf` backend filter for `Serena`) while subagents automatically skip them.
 
-## 4. Repo Preset Offer Gate (Phase 0 — Lane 2/3 Only)
-- **Scope:** Lane 2 (`standard`) and Lane 3 (`complex`) only; skip silently when `.antigravity-sdlc.json` already exists or `Repo Preset Fit:` is `db-first-strict`.
-- **Procedure:** When `code-explorer` detects an existing EF Core Code-First repo (`Migrations/` or `*DbContextModelSnapshot.cs`) or third-party UI component library (`shadcn`, `MudBlazor`, `Radix`) and reports `Repo Preset Fit: code-first` or `third-party-relaxed` without `.antigravity-sdlc.json`, emit a 1-time non-blocking offer to create `.antigravity-sdlc.json` (e.g., `{ "preset": "code-first" }` or `{ "preset": "third-party-relaxed" }`) so `sdlc-guardrails.mjs` and `qa-auditor` match the repo's conventions. Remind the user that Git branch/force-push safety and destructive wipe protections remain strictly non-overridable.
+## 4. Repo Preset Offer Gate (Phase 0 — Lane 3 Only)
+- **Scope:** `Lane 3 (Full SDLC)` only; skip silently on `Lane 1 (Direct)` and `Lane 2 (Small)`, or when `.antigravity-sdlc.json` already exists or `Repo Preset Fit:` is `db-first-strict`.
+- **Procedure:** When `code-explorer` detects an existing EF Core Code-First repo (`Migrations/` or `*DbContextModelSnapshot.cs`) or third-party UI component library (`shadcn`, `bits-ui`, `melt-ui`, `radix`, `@mui/material`, `antd`, `@chakra-ui`, `primevue`, `daisyui`, `flowbite`, `react-select`, `select2`, `@headlessui`, `MudBlazor`, `Radzen.Blazor`, `Syncfusion`, `DevExpress`, `Telerik`) and reports `Repo Preset Fit: code-first` or `third-party-relaxed` without `.antigravity-sdlc.json`, **NEVER auto-create `.antigravity-sdlc.json` silently**. Emit a 1-time non-blocking offer to create `.antigravity-sdlc.json` (e.g., `{ "preset": "code-first" }` or `{ "preset": "third-party-relaxed" }`) or suggest an inline `AGENTS.md` marker (`<!-- antigravity-sdlc: ... -->`) so `sdlc-guardrails.mjs` and `qa-auditor` match the repo's conventions. Remind the user that Git branch/force-push safety and destructive wipe protections remain strictly non-overridable.
 
-## 5. Stack-Pack Missing-Offer Gate (Phase 0 — Lane 2/3 Only)
-- **Scope:** Lane 2 (`standard`) and Lane 3 (`complex`) only; skip silently when `Recommended Stack Pack:` is `none` or all recommended specialists are already present in `<subagents>`.
+## 5. Stack-Pack Missing-Offer Gate (Phase 0 — Lane 3 Only)
+- **Scope:** `Lane 3 (Full SDLC)` only; skip silently on `Lane 1 (Direct)` and `Lane 2 (Small)`, or when `Recommended Stack Pack:` is `none` or all recommended specialists are already present in `<subagents>`.
 - **Procedure:**
   1. Map `Recommended Stack Pack` to specialist subagents: `dotnet` -> `dotnet-backend`, `webforms` -> `webforms-legacy`, `frontend-mobile` -> `frontend-mobile`, `db` -> `db-engineer`.
   2. If a needed specialist is absent from `<subagents>`, emit a 1-time non-blocking offer with exact copy-ready commands:

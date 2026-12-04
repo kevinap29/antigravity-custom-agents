@@ -4,7 +4,7 @@
 
 Quick reference of real-world prompts to trigger each agent and workflow in **Antigravity / Gemini CLI**.
 
-> **Zero-Ceremony Default:** You do **not** need Graphify, Central Memory, RTK, or extra MCPs configured to use these prompts—optional tools auto-skip silently when absent, and `team-lead` auto-picks the right lane (`Direct` for micro/docs, `50-50` for small fixes, `30-70` for standard/complex features).
+> **Zero-Ceremony Default:** You do **not** need Graphify, Central Memory, RTK, or extra MCPs configured to use these prompts—optional tools auto-skip silently when absent, and `team-lead` auto-picks the right lane (`Lane 1 (Direct)` `100-0` for docs/micro, `Lane 2 (Small)` `50-50` for small fixes, `Lane 3 (Full SDLC)` `30-70` for standard/complex features).
 
 ---
 
@@ -33,7 +33,7 @@ If you just installed the bundle (even with `--lite`) and want immediate results
 ## 1. New Fullstack Feature & Delegation Ratios (`30-70` / `50-50`) — `team-lead`
 
 Use Main Agent `team-lead` for end-to-end features so discovery (`code-explorer`), planning, backend, frontend, and QA are automatically coordinated.
-- Default for **Lane 2/3** is **`30-70`** (delegate-heavy / token-saver).
+- Default for **`Lane 3 (Full SDLC)`** is **`30-70`** (delegate-heavy / token-saver).
 - Pass **`rasio 50-50`** for sensitive refactors (auth, DB transactions, tricky legacy code) when you want `team-lead` to inspect core files directly alongside `code-explorer`.
 - Pass **`express`** (or **`gas`**) when requirements, endpoints/fields, and UI scope are already explicit and unambiguous (zero destructive/breaking changes) to combine Phase 0 planning + execution without pausing at the Ambiguity Gate.
 
@@ -55,7 +55,7 @@ Create a plan in .gemini/plans/ first, delegate implementation, and finish with 
 
 ## 2. Read-Only Codebase Discovery — `code-explorer`
 
-Use directly (or automatically via `team-lead` in Lane 2/3 Phase 0) to map stack, target files, DRY helpers, and blast radius without bloating main context.
+Use directly (or automatically via `team-lead` in `Lane 3 (Full SDLC)` Phase 0) to map stack, target files, DRY helpers, and blast radius without bloating main context.
 
 ```text
 @code-explorer Map the Authentication & Session module in this repo:

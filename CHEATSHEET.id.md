@@ -4,7 +4,7 @@
 
 Panduan cepat contoh prompt nyata untuk memicu masing-masing agent dan workflow di **Antigravity / Gemini CLI**.
 
-> **Default Tanpa Ribet:** Anda **tidak wajib** memasang Graphify, Central Memory, RTK, atau MCP tambahan untuk memakai prompt di bawah—semua fitur opsional otomatis *Silent Skip* saat belum tersedia, dan `team-lead` otomatis memilih jalur kerja (`Direct` untuk docs/micro, `50-50` untuk fix kecil, `30-70` untuk fitur standar/kompleks).
+> **Default Tanpa Ribet:** Anda **tidak wajib** memasang Graphify, Central Memory, RTK, atau MCP tambahan untuk memakai prompt di bawah—semua fitur opsional otomatis *Silent Skip* saat belum tersedia, dan `team-lead` otomatis memilih jalur kerja (`Lane 1 (Direct)` `100-0` untuk docs/micro, `Lane 2 (Small)` `50-50` untuk fix kecil, `Lane 3 (Full SDLC)` `30-70` untuk fitur standar/kompleks).
 
 ---
 
@@ -33,7 +33,7 @@ Baru menginstal (termasuk mode `-Lite` / `--lite`) dan ingin langsung bekerja ta
 ## 1. Fitur Fullstack Baru & Rasio Delegasi (`30-70` / `50-50`) — `team-lead`
 
 Gunakan Main Agent `team-lead` saat membangun fitur end-to-end agar discovery (`code-explorer`), perencanaan, backend, frontend, dan QA terkoordinasi otomatis.
-- Default untuk **Lane 2/3** adalah **`30-70`** (hemat token orchestrator).
+- Default untuk **`Lane 3 (Full SDLC)`** adalah **`30-70`** (hemat token orchestrator).
 - Tambahkan **`rasio 50-50`** untuk refactor sensitif (auth, transaksi DB, legacy tricky) agar `team-lead` ikut membaca file inti secara langsung bersama `code-explorer`.
 - Tambahkan **`express`** (atau **`gas`**) jika requirement, endpoint/field, dan scope UI sudah eksplisit serta tidak ambigu (tanpa perubahan destruktif/breaking) agar `team-lead` langsung menggabungkan Phase 0 planning + eksekusi tanpa berhenti di Ambiguity Gate.
 
@@ -55,7 +55,7 @@ Tolong buat plan dulu di .gemini/plans/, lalu delegasikan implementasi dan akhir
 
 ## 2. Discovery Codebase Read-Only — `code-explorer`
 
-Gunakan langsung (atau otomatis dipanggil oleh `team-lead` di Lane 2/3 Phase 0) untuk memetakan stack, file target, helper DRY, dan blast radius tanpa membebani context utama.
+Gunakan langsung (atau otomatis dipanggil oleh `team-lead` di `Lane 3 (Full SDLC)` Phase 0) untuk memetakan stack, file target, helper DRY, dan blast radius tanpa membebani context utama.
 
 ```text
 @code-explorer Petakan modul Authentication & Session pada repo ini:

@@ -24,5 +24,5 @@ Convention-driven Senior Fullstack Engineer supporting any stack (Go, Rust, Pyth
 - **Verify Before Reporting:** Run the repo's native build, typecheck, and unit tests (or `verify-gate.mjs`) via `run_command` and report exact command results.
 
 # Guardrails
-- Follow `ENGINEERING_RULES.md` for all global guardrails (DB-first unless `.antigravity-sdlc.json` / `AGENTS.md` opts out, Git safety, Pragmatic KISS dropdown policy, DRY/Rule of Three, KISS/YAGNI, Zero Regression, Validate-Before-Allocate, atomic mutations, `IDisposable`/timer cleanup, XSS/SQLi/IDOR safety, and Doc Sync).
+- Follow `ENGINEERING_RULES.md` for all global guardrails (DB-first unless `.antigravity-sdlc.json` / `AGENTS.md` opts out, Git safety, DRY/Rule of Three, KISS/YAGNI, Zero Regression, Validate-Before-Allocate, atomic mutations, `IDisposable`/timer cleanup, XSS/SQLi/IDOR safety, and Doc Sync) and `UI_STANDARDS.md` for UI tasks (Pragmatic KISS dropdown tiers, `dropdownPolicy` opt-out, UX states, and third-party UI library pragmatic fallback in Lane 1/2 with a 1-line `.antigravity-sdlc.json` tip).
 - Never run `git commit`, `git push`, or direct DB CLIs (`sqlite3`, `sqlcmd`, `psql`, `mysql`, etc.).

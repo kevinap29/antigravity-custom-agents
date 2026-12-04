@@ -84,11 +84,23 @@ function buildClaudeAgentFile(agent) {
 function buildCursorRulesFile(rulesMarkdown) {
   return [
     "---",
-    "description: Antigravity SDLC global engineering rules (DB-first, Git safety, KISS dropdown, DRY/SOLID, testing).",
+    "description: Antigravity SDLC global engineering rules (DB-first, Git safety, DRY/SOLID, testing, atomic cleanup).",
     "alwaysApply: true",
     "---",
     "",
     rulesMarkdown.replace(/\r\n/g, "\n").trim(),
+    "",
+  ].join("\n");
+}
+
+function buildCursorUiStandardsFile(uiStandardsMarkdown) {
+  return [
+    "---",
+    "description: Antigravity SDLC UI/frontend standards (Pragmatic KISS dropdown policy, dropdownPolicy opt-out, UX states, Dark Mode, DOM safety).",
+    "alwaysApply: false",
+    "---",
+    "",
+    uiStandardsMarkdown.replace(/\r\n/g, "\n").trim(),
     "",
   ].join("\n");
 }
@@ -107,7 +119,7 @@ function buildCursorAgentRule(agent) {
   ].join("\n");
 }
 
-function buildCodexBundle(rulesMarkdown, agents) {
+function buildCodexBundle(rulesMarkdown, agents, uiStandardsMarkdown = null) {
   const sections = [
     "# AGENTS.md — Antigravity SDLC Unified Agent Bundle",
     "",
@@ -115,11 +127,18 @@ function buildCodexBundle(rulesMarkdown, agents) {
     "",
     rulesMarkdown.replace(/\r\n/g, "\n").trim(),
     "",
+  ];
+
+  if (uiStandardsMarkdown && uiStandardsMarkdown.trim()) {
+    sections.push("---", "", uiStandardsMarkdown.replace(/\r\n/g, "\n").trim(), "");
+  }
+
+  sections.push(
     "---",
     "",
     "## Agent Roles & Boundaries",
-    "",
-  ];
+    ""
+  );
 
   for (const agent of agents) {
     const roleKind = agent.mainAgent ? "Main Orchestrator" : "Subagent";
@@ -153,6 +172,7 @@ function exportAgents(options = {}) {
 
   const agentsDir = path.join(repoRoot, "agents");
   const rulesPath = path.join(repoRoot, "plugins", "antigravity-sdlc", "rules", "ENGINEERING_RULES.md");
+  const uiStandardsPath = path.join(repoRoot, "plugins", "antigravity-sdlc", "rules", "UI_STANDARDS.md");
 
   if (!fs.existsSync(agentsDir)) {
     throw new Error(`Agents directory not found: ${agentsDir}`);
@@ -162,6 +182,9 @@ function exportAgents(options = {}) {
   }
 
   const rulesMarkdown = fs.readFileSync(rulesPath, "utf8");
+  const uiStandardsMarkdown = fs.existsSync(uiStandardsPath)
+    ? fs.readFileSync(uiStandardsPath, "utf8")
+    : null;
   const agentFiles = fs
     .readdirSync(agentsDir)
     .filter((f) => f.endsWith(".md"))
@@ -190,6 +213,10 @@ function exportAgents(options = {}) {
   if (target === "cursor" || target === "all") {
     const rulesDest = path.join(outDir, ".cursor", "rules", "antigravity-engineering-rules.mdc");
     writtenFiles.push(writeOutFile(rulesDest, buildCursorRulesFile(rulesMarkdown)));
+    if (uiStandardsMarkdown && uiStandardsMarkdown.trim()) {
+      const uiDest = path.join(outDir, ".cursor", "rules", "antigravity-ui-standards.mdc");
+      writtenFiles.push(writeOutFile(uiDest, buildCursorUiStandardsFile(uiStandardsMarkdown)));
+    }
     for (const agent of agents) {
       const dest = path.join(outDir, ".cursor", "rules", `agent-${agent.name}.mdc`);
       writtenFiles.push(writeOutFile(dest, buildCursorAgentRule(agent)));
@@ -198,7 +225,7 @@ function exportAgents(options = {}) {
 
   if (target === "codex" || target === "all") {
     const dest = path.join(outDir, "AGENTS.md");
-    writtenFiles.push(writeOutFile(dest, buildCodexBundle(rulesMarkdown, agents)));
+    writtenFiles.push(writeOutFile(dest, buildCodexBundle(rulesMarkdown, agents, uiStandardsMarkdown)));
   }
 
   return { target, outDir, agentCount: agents.length, writtenFiles };

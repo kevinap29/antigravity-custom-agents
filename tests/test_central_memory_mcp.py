@@ -599,26 +599,57 @@ class RuleConsistencyTests(unittest.TestCase):
     def test_engineering_rules_is_single_source_of_truth(self) -> None:
         global_rules_path = REPO_ROOT / "memory" / "GLOBAL_RULES.md"
         eng_rules_path = REPO_ROOT / "plugins" / "antigravity-sdlc" / "rules" / "ENGINEERING_RULES.md"
+        ui_standards_path = REPO_ROOT / "plugins" / "antigravity-sdlc" / "rules" / "UI_STANDARDS.md"
+        ratio_profiles_path = REPO_ROOT / "plugins" / "antigravity-sdlc" / "rules" / "RATIO_PROFILES.md"
         arch_notes_path = REPO_ROOT / "memory" / "ARCHITECTURE_NOTES.md"
+
+        self.assertTrue(ui_standards_path.is_file(), "UI_STANDARDS.md must exist")
+        self.assertTrue(ratio_profiles_path.is_file(), "RATIO_PROFILES.md must exist")
 
         global_text = global_rules_path.read_text(encoding="utf-8")
         eng_text = eng_rules_path.read_text(encoding="utf-8")
+        ui_text = ui_standards_path.read_text(encoding="utf-8")
+        ratio_text = ratio_profiles_path.read_text(encoding="utf-8")
         arch_text = arch_notes_path.read_text(encoding="utf-8")
 
         eng_lower = eng_text.lower()
         self.assertIn("Testing & Safety", eng_text)
-        self.assertIn("> 15", eng_text)
-        self.assertTrue("8–15" in eng_text or "8-15" in eng_text)
-        self.assertIn("<= 7", eng_text)
-        self.assertIn("debounced", eng_lower)
-        self.assertIn("searchable", eng_lower)
         self.assertIn("db-first", eng_lower)
         self.assertIn("LINQ/EF", eng_text)
         self.assertIn("git commit", eng_lower)
         self.assertIn("git clean -fd", eng_lower)
+        # ENGINEERING_RULES.md must not carry UI dropdown thresholds (moved to UI_STANDARDS.md)
+        self.assertNotIn("> 15", eng_text)
+        self.assertNotIn("dropdownPolicy", eng_text)
+
+        # UI_STANDARDS.md is the SSOT for Pragmatic KISS dropdown tiers & third-party fallback
+        ui_lower = ui_text.lower()
+        self.assertIn("> 15", ui_text)
+        self.assertTrue("8–15" in ui_text or "8-15" in ui_text)
+        self.assertIn("<= 7", ui_text)
+        self.assertIn("dropdownPolicy", ui_text)
+        self.assertIn("debounced", ui_lower)
+        self.assertIn("searchable", ui_lower)
+        self.assertIn("third-party-relaxed", ui_text)
+        self.assertIn("Third-Party UI Library Pragmatic Fallback", ui_text)
+
+        # RATIO_PROFILES.md is the on-demand SSOT for delegation ratios & pushback rules
+        self.assertIn("Direct (100-0)", ratio_text)
+        self.assertIn("50-50", ratio_text)
+        self.assertIn("30-70", ratio_text)
+        self.assertIn("Ratio Sanity-Check", ratio_text)
+
+        # frontend-mobile-patterns/SKILL.md must reference UI_STANDARDS.md with zero stale `> 7` drift
+        fe_skill_text = (
+            REPO_ROOT / "plugins" / "antigravity-sdlc" / "skills" / "frontend-mobile-patterns" / "SKILL.md"
+        ).read_text(encoding="utf-8")
+        self.assertIn("UI_STANDARDS.md", fe_skill_text)
+        self.assertNotIn("> 7", fe_skill_text)
 
         # memory/GLOBAL_RULES.md must be a concise pointer stub without duplicating thresholds
         self.assertIn("ENGINEERING_RULES.md", global_text)
+        self.assertIn("UI_STANDARDS.md", global_text)
+        self.assertIn("RATIO_PROFILES.md", global_text)
         self.assertNotIn("> 15", global_text)
         self.assertNotIn("8–15", global_text)
         self.assertNotIn("8-15", global_text)
@@ -632,19 +663,26 @@ class RuleConsistencyTests(unittest.TestCase):
         qa_path = REPO_ROOT / "agents" / "qa-auditor.md"
         qa_text = qa_path.read_text(encoding="utf-8")
         self.assertIn("[CRITICAL]", qa_text)
-        self.assertIn("> 15", qa_text)
         self.assertIn("[WARNING]", qa_text)
-        self.assertTrue("8–15" in qa_text or "8-15" in qa_text)
+        self.assertIn("UI_STANDARDS.md", qa_text)
+        self.assertIn("dropdownPolicy", qa_text)
 
     def test_per_repo_opt_out_documented_in_rules_and_qa_auditor(self) -> None:
         eng_rules_text = (
             REPO_ROOT / "plugins" / "antigravity-sdlc" / "rules" / "ENGINEERING_RULES.md"
         ).read_text(encoding="utf-8")
+        ui_standards_text = (
+            REPO_ROOT / "plugins" / "antigravity-sdlc" / "rules" / "UI_STANDARDS.md"
+        ).read_text(encoding="utf-8")
         qa_text = (REPO_ROOT / "agents" / "qa-auditor.md").read_text(encoding="utf-8")
 
-        for token in (".antigravity-sdlc.json", "allowEfMigrations", "allowDirectDbCli", "dropdownPolicy"):
+        for token in (".antigravity-sdlc.json", "allowEfMigrations", "allowDirectDbCli"):
             with self.subTest(file="ENGINEERING_RULES.md", token=token):
                 self.assertIn(token, eng_rules_text)
+
+        for token in (".antigravity-sdlc.json", "dropdownPolicy"):
+            with self.subTest(file="UI_STANDARDS.md", token=token):
+                self.assertIn(token, ui_standards_text)
 
         for token in (".antigravity-sdlc.json", "allowEfMigrations", "dropdownPolicy"):
             with self.subTest(file="qa-auditor.md", token=token):
@@ -660,7 +698,9 @@ class RuleConsistencyTests(unittest.TestCase):
         for name in ("README.md", "README.id.md"):
             with self.subTest(file=name):
                 text = (REPO_ROOT / name).read_text(encoding="utf-8")
+                self.assertIn("3-Lane", text)
                 self.assertNotIn("4-Lane", text)
+                self.assertNotIn("5-Lane", text)
                 self.assertIn(f"v{plugin_version}", text)
 
     def test_gemini_template_relocated_from_repo_root(self) -> None:
@@ -685,19 +725,28 @@ class RuleConsistencyTests(unittest.TestCase):
 
         pr_fixer_text = (REPO_ROOT / "agents" / "pr-fixer.md").read_text(encoding="utf-8")
         self.assertIn("ENGINEERING_RULES.md", pr_fixer_text)
+        self.assertIn("UI_STANDARDS.md", pr_fixer_text)
         self.assertNotIn("> 15", pr_fixer_text)
         self.assertNotIn("8–15", pr_fixer_text)
         self.assertNotIn("<= 7", pr_fixer_text)
 
         ui_proto_text = (REPO_ROOT / "agents" / "ui-prototyper.md").read_text(encoding="utf-8")
         self.assertIn("ENGINEERING_RULES.md", ui_proto_text)
+        self.assertIn("UI_STANDARDS.md", ui_proto_text)
         self.assertNotIn("> 15", ui_proto_text)
 
-        team_lead_text = (REPO_ROOT / "agents" / "team-lead.md").read_text(encoding="utf-8")
+        team_lead_path = REPO_ROOT / "agents" / "team-lead.md"
+        team_lead_bytes = team_lead_path.stat().st_size
+        self.assertLessEqual(
+            team_lead_bytes,
+            10000,
+            f"team-lead.md thin kernel must stay <= 10000 bytes (got {team_lead_bytes})",
+        )
+        team_lead_text = team_lead_path.read_text(encoding="utf-8")
         output_section = team_lead_text.split("# Mandatory Final Output Format", 1)[1]
-        self.assertIn("Lane 0 (`docs`) & Lane 1A (`micro`)", output_section)
+        self.assertIn("`Lane 1 (Direct)`", output_section)
         self.assertIn("**skip** the 3 handover tables", output_section)
-        self.assertIn("Lane 1B (`small`) & Lane 2/3 (`standard`/`complex`)", output_section)
+        self.assertIn("`Lane 2 (Small)` & `Lane 3 (Full SDLC)`", output_section)
 
     @staticmethod
     def _parse_frontmatter(agent_path: Path) -> str:
@@ -763,7 +812,11 @@ class RuleConsistencyTests(unittest.TestCase):
         self.assertIn("30-70", team_lead_text)
         self.assertIn("50-50", team_lead_text)
         self.assertIn("Ratio Sanity-Check", team_lead_text)
+        self.assertIn("RATIO_PROFILES.md", team_lead_text)
         self.assertIn("TEAM_LEAD_OPTIONAL_GATES.md", team_lead_text)
+        for lane_token in ("Lane 1 (Direct)", "Lane 2 (Small)", "Lane 3 (Full SDLC)"):
+            with self.subTest(lane=lane_token):
+                self.assertIn(lane_token, team_lead_text)
 
     def test_code_explorer_is_strictly_read_only_and_graphify_aware(self) -> None:
         explorer_path = REPO_ROOT / "agents" / "code-explorer.md"
@@ -864,9 +917,10 @@ class RuleConsistencyTests(unittest.TestCase):
                 self.assertIn(token, qa_text)
 
         team_lead_text = (REPO_ROOT / "agents" / "team-lead.md").read_text(encoding="utf-8")
+        # team-lead thin kernel must not duplicate per-phase MCP lists owned by subagents
         for token in ("mobbin_mobbin", "modern-web-guidance", "context7_context7", "svelte-autofixer", "chrome_devtools"):
-            with self.subTest(agent="team-lead.md", token=token):
-                self.assertIn(token, team_lead_text)
+            with self.subTest(team_lead_dedup=token):
+                self.assertNotIn(token, team_lead_text)
 
         fe_skill_text = (
             REPO_ROOT / "plugins" / "antigravity-sdlc" / "skills" / "frontend-mobile-patterns" / "SKILL.md"
@@ -985,6 +1039,40 @@ class RuleConsistencyTests(unittest.TestCase):
         explorer_text = (REPO_ROOT / "agents" / "code-explorer.md").read_text(encoding="utf-8")
         self.assertIn("Repo Preset Fit:", explorer_text)
         self.assertIn("Recommended Stack Pack:", explorer_text)
+        for ui_lib in ("@mui/material", "antd", "primevue", "daisyui", "select2"):
+            with self.subTest(explorer_ui_lib=ui_lib):
+                self.assertIn(ui_lib, explorer_text)
+
+    def test_expected_sdlc_files_include_new_rules_in_sync(self) -> None:
+        cli_text = (REPO_ROOT / "scripts" / "cli.mjs").read_text(encoding="utf-8")
+        verify_ps1_text = (REPO_ROOT / "verify.ps1").read_text(encoding="utf-8")
+        verify_sh_text = (REPO_ROOT / "verify.sh").read_text(encoding="utf-8")
+
+        cli_match = re.search(
+            r"EXPECTED_SDLC_FILES\s*=\s*Object\.freeze\(\[(.*?)\]\)", cli_text, flags=re.DOTALL
+        )
+        ps1_match = re.search(
+            r"\$expectedSdlcFiles\s*=\s*@\((.*?)\)", verify_ps1_text, flags=re.DOTALL
+        )
+        sh_match = re.search(
+            r"EXPECTED_SDLC_FILES=\((.*?)\)", verify_sh_text, flags=re.DOTALL
+        )
+        self.assertIsNotNone(cli_match, "Missing EXPECTED_SDLC_FILES in scripts/cli.mjs")
+        self.assertIsNotNone(ps1_match, "Missing $expectedSdlcFiles in verify.ps1")
+        self.assertIsNotNone(sh_match, "Missing EXPECTED_SDLC_FILES in verify.sh")
+
+        cli_files = sorted(re.findall(r'"([^"]+)"', cli_match.group(1)))
+        ps1_files = sorted(p.replace("\\", "/") for p in re.findall(r'"([^"]+)"', ps1_match.group(1)))
+        sh_files = sorted(re.findall(r'"([^"]+)"', sh_match.group(1)))
+
+        for required in ("rules/RATIO_PROFILES.md", "rules/UI_STANDARDS.md"):
+            with self.subTest(required_rule=required):
+                self.assertIn(required, cli_files)
+                self.assertIn(required, ps1_files)
+                self.assertIn(required, sh_files)
+
+        self.assertEqual(cli_files, ps1_files)
+        self.assertEqual(cli_files, sh_files)
 
 
 if __name__ == "__main__":

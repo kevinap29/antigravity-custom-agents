@@ -90,13 +90,19 @@ test("exportAgents generates valid claude, cursor, and codex targets in temp dir
   // 2. Cursor target
   withTempDir((tmpDir) => {
     const res = exportAgents({ repoRoot: REPO_ROOT, outDir: tmpDir, target: "cursor" });
-    assert.equal(res.writtenFiles.length, expectedAgentCount + 1);
+    assert.equal(res.writtenFiles.length, expectedAgentCount + 2);
 
     const rulesPath = path.join(tmpDir, ".cursor", "rules", "antigravity-engineering-rules.mdc");
     assert.ok(fs.existsSync(rulesPath));
     const rulesContent = fs.readFileSync(rulesPath, "utf8");
     assert.match(rulesContent, /alwaysApply: true/);
     assert.match(rulesContent, /DB-First Mandatory/);
+
+    const uiRulesPath = path.join(tmpDir, ".cursor", "rules", "antigravity-ui-standards.mdc");
+    assert.ok(fs.existsSync(uiRulesPath));
+    const uiRulesContent = fs.readFileSync(uiRulesPath, "utf8");
+    assert.match(uiRulesContent, /alwaysApply: false/);
+    assert.match(uiRulesContent, /# UI Standards/);
 
     const teamLeadRule = path.join(tmpDir, ".cursor", "rules", "agent-team-lead.mdc");
     assert.ok(fs.existsSync(teamLeadRule));
@@ -114,6 +120,7 @@ test("exportAgents generates valid claude, cursor, and codex targets in temp dir
     assert.ok(fs.existsSync(bundlePath));
     const bundle = fs.readFileSync(bundlePath, "utf8");
     assert.match(bundle, /# SDLC Engineering Rules/);
+    assert.match(bundle, /# UI Standards/);
     assert.match(bundle, /### `team-lead` \(Main Orchestrator\)/);
     assert.match(bundle, /### `fullstack-engineer` \(Subagent\)/);
   });
@@ -159,6 +166,34 @@ test("exportAgents rejects invalid or path-traversal agent names in frontmatter"
         () => exportAgents({ repoRoot: fakeRepo, outDir, target: "all" }),
         /Invalid agent name '\.\.\/evil'/
       );
+    });
+  });
+});
+
+test("exportAgents remains backward-compatible when UI_STANDARDS.md is absent", () => {
+  withTempDir((fakeRepo) => {
+    const agentsDir = path.join(fakeRepo, "agents");
+    const rulesDir = path.join(fakeRepo, "plugins", "antigravity-sdlc", "rules");
+    fs.mkdirSync(agentsDir, { recursive: true });
+    fs.mkdirSync(rulesDir, { recursive: true });
+    fs.writeFileSync(path.join(rulesDir, "ENGINEERING_RULES.md"), "# SDLC Engineering Rules\n", "utf8");
+    fs.writeFileSync(
+      path.join(agentsDir, "sample-agent.md"),
+      "---\nname: sample-agent\ndescription: Sample\n---\n\n# Role\nWork.\n",
+      "utf8"
+    );
+
+    withTempDir((outDir) => {
+      const cursorRes = exportAgents({ repoRoot: fakeRepo, outDir, target: "cursor" });
+      assert.equal(cursorRes.writtenFiles.length, 2);
+      assert.ok(fs.existsSync(path.join(outDir, ".cursor", "rules", "antigravity-engineering-rules.mdc")));
+      assert.ok(!fs.existsSync(path.join(outDir, ".cursor", "rules", "antigravity-ui-standards.mdc")));
+
+      const codexRes = exportAgents({ repoRoot: fakeRepo, outDir, target: "codex" });
+      assert.equal(codexRes.writtenFiles.length, 1);
+      const bundle = fs.readFileSync(path.join(outDir, "AGENTS.md"), "utf8");
+      assert.match(bundle, /# SDLC Engineering Rules/);
+      assert.doesNotMatch(bundle, /# UI Standards/);
     });
   });
 });
