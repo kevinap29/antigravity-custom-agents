@@ -55,7 +55,7 @@ jobs:
 
       - name: Run Python MCP & rule-drift unit tests
         run: |
-          python -m unittest discover -s tests -p "test_*.py" -v
+          python -B -m unittest discover -s tests -p "test_*.py" -v
 
       - name: Validate JSON files
         run: |
@@ -63,6 +63,7 @@ jobs:
           import json, pathlib, sys
 
           json_files = [
+              "bundle.manifest.json",
               "mcp_config.example.json",
               "plugins/antigravity-sdlc/hooks.json",
               "plugins/antigravity-sdlc/plugin.json",
@@ -116,6 +117,24 @@ jobs:
           bash install.sh --non-interactive --gemini-mode=overwrite --ui-language=id
           bash verify.sh --ui-language=id
           bash uninstall.sh --ui-language=id
+
+      - name: Run headless Add-on B E2E (Unix — Central Memory Local & Localhost)
+        run: |
+          tmp_home_local="$(mktemp -d)"
+          tmp_home_localhost="$(mktemp -d)"
+          trap 'rm -rf "$tmp_home_local" "$tmp_home_localhost"' EXIT
+
+          export ANTIGRAVITY_HOME="$tmp_home_local"
+          bash install.sh --non-interactive --gemini-mode=overwrite --with-memory --qdrant-mode=local
+          bash verify.sh
+          test -f "$tmp_home_local/.gemini/mcp/central_memory_mcp.py"
+          bash uninstall.sh
+
+          export ANTIGRAVITY_HOME="$tmp_home_localhost"
+          bash install.sh --non-interactive --gemini-mode=overwrite --with-memory --qdrant-mode=localhost
+          test -f "$tmp_home_localhost/.gemini/bin/qdrant-config.yaml"
+          bash verify.sh
+          bash uninstall.sh
 
   validate-windows:
     name: Validate PowerShell Scripts & E2E (Windows)
@@ -180,7 +199,7 @@ jobs:
 
       - name: Run Python MCP & rule-drift unit tests
         shell: pwsh
-        run: python -m unittest discover -s tests -p "test_*.py" -v
+        run: python -B -m unittest discover -s tests -p "test_*.py" -v
 
       - name: Run headless E2E installer/verifier/uninstaller (Windows)
         shell: pwsh
@@ -211,4 +230,44 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "uninstall.ps1 (-UiLanguage id) failed with exit code $LASTEXITCODE" }
           } finally {
             Remove-Item -LiteralPath $tmpHomeId -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Run headless Add-on B & C E2E (Windows — Remote Memory & SSH Tunnel)
+        shell: pwsh
+        run: |
+          $tmpHomeTunnel = Join-Path ([System.IO.Path]::GetTempPath()) "ag-ci-e2e-tunnel-$([guid]::NewGuid())"
+          New-Item -ItemType Directory -Path $tmpHomeTunnel -Force | Out-Null
+          $env:ANTIGRAVITY_HOME = $tmpHomeTunnel
+          try {
+            .\install.ps1 -NonInteractive -GeminiMdMode Overwrite -WithMemory -QdrantMode Remote -WithTunnel
+            if ($LASTEXITCODE -ne 0) { throw "install.ps1 (-WithMemory -QdrantMode Remote -WithTunnel) failed with exit code $LASTEXITCODE" }
+
+            $tunnelScript = Join-Path $tmpHomeTunnel ".gemini\scripts\qdrant-tunnel.ps1"
+            $tunnelVbs = Join-Path $tmpHomeTunnel ".gemini\scripts\qdrant-tunnel-hidden.vbs"
+            if (-not (Test-Path -LiteralPath $tunnelScript)) { throw "Missing $tunnelScript" }
+            if (-not (Test-Path -LiteralPath $tunnelVbs)) { throw "Missing $tunnelVbs" }
+
+            .\verify.ps1
+            if ($LASTEXITCODE -ne 0) { throw "verify.ps1 (Add-on B+C) failed with exit code $LASTEXITCODE" }
+
+            .\uninstall.ps1
+            if ($LASTEXITCODE -ne 0) { throw "uninstall.ps1 (Add-on B+C) failed with exit code $LASTEXITCODE" }
+          } finally {
+            Remove-Item -LiteralPath $tmpHomeTunnel -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+          $prevSshHost = $env:QDRANT_SSH_HOST
+          $env:QDRANT_SSH_HOST = ""
+          try {
+            & pwsh -NoProfile -File .\scripts\qdrant-tunnel.ps1
+            if ($LASTEXITCODE -eq 0) {
+              throw "Expected scripts/qdrant-tunnel.ps1 to exit non-zero when QDRANT_SSH_HOST is empty"
+            }
+            Write-Host "[OK] qdrant-tunnel.ps1 failed fast with exit code $LASTEXITCODE when QDRANT_SSH_HOST is empty." -ForegroundColor Green
+          } finally {
+            if ($null -eq $prevSshHost) {
+              Remove-Item Env:QDRANT_SSH_HOST -ErrorAction SilentlyContinue
+            } else {
+              $env:QDRANT_SSH_HOST = $prevSshHost
+            }
           }

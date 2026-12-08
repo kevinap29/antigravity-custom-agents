@@ -159,7 +159,7 @@ test("cli.mjs install --stacks=dotnet,db (9 agents) -> update --add-stacks=webfo
     assert.equal(v1.status, 0, v1.stderr || v1.stdout);
 
     // 2. Update --add-stacks=webforms -> merges to dotnet,webforms,db (10 agents)
-    const res2 = runCliSubprocess(["update", "--add-stacks=webforms", "--non-interactive"], {
+    const res2 = runCliSubprocess(["update", "--add-stacks=webforms", "--skip-git-pull", "--non-interactive"], {
       ANTIGRAVITY_HOME: tmpHome,
     });
     assert.equal(res2.status, 0, res2.stderr || res2.stdout);
@@ -171,7 +171,7 @@ test("cli.mjs install --stacks=dotnet,db (9 agents) -> update --add-stacks=webfo
     );
 
     // 3. Narrow stacks via update --stacks=dotnet -> removes webforms-legacy.md & db-engineer.md (8 agents)
-    const res3 = runCliSubprocess(["update", "--stacks=dotnet", "--non-interactive"], {
+    const res3 = runCliSubprocess(["update", "--stacks=dotnet", "--skip-git-pull", "--non-interactive"], {
       ANTIGRAVITY_HOME: tmpHome,
     });
     assert.equal(res3.status, 0, res3.stderr || res3.stdout);
@@ -263,7 +263,7 @@ test("PowerShell wrappers (-Lite, -Stacks, -AddStacks, verify, uninstall) work e
     // 3. update.ps1 -AddStacks webforms (in isolated copy without git pull)
     const tmpBundle = path.join(tmpHome, "bundle-copy");
     fs.mkdirSync(tmpBundle, { recursive: true });
-    for (const item of ["install.ps1", "update.ps1", "verify.ps1", "uninstall.ps1", "scripts", "agents", "plugins", "templates"]) {
+    for (const item of ["bundle.manifest.json", "install.ps1", "update.ps1", "verify.ps1", "uninstall.ps1", "scripts", "agents", "plugins", "templates"]) {
       fs.cpSync(path.join(REPO_ROOT, item), path.join(tmpBundle, item), { recursive: true });
     }
     const resUp = spawnSync(
@@ -278,5 +278,160 @@ test("PowerShell wrappers (-Lite, -Stacks, -AddStacks, verify, uninstall) work e
     const resUn = runPs("uninstall.ps1", [], tmpHome);
     assert.equal(resUn.status, 0, resUn.stderr || resUn.stdout);
     assert.deepEqual(listMd(path.join(geminiDir, "config", "agents")), []);
+  });
+});
+
+test("cli.mjs interactive E2E via piped stdin persists .addons.json and passes verify", () => {
+  withTempHome((tmpHome) => {
+    const geminiDir = path.join(tmpHome, ".gemini");
+    // Prompt sequence:
+    // 1. UI language -> 2 (id)
+    // 2. Stack packs -> dotnet,db
+    // 3. Response language -> 2 (Bahasa Indonesia)
+    // 4. Remaining optional prompts (RTK / Add-on A / Add-on B / Add-on C) -> n
+    const pipedAnswers = ["2", "dotnet,db", "2", "n", "n", "n", "n", "n"].join("\n") + "\n";
+
+    const res = spawnSync(
+      process.execPath,
+      [CLI_PATH, "install", "--interactive", "--gemini-mode=overwrite"],
+      {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        input: pipedAnswers,
+        env: { ...process.env, ANTIGRAVITY_HOME: tmpHome },
+      }
+    );
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    assert.match(res.stdout, /INSTALASI SELESAI!/);
+
+    const addons = JSON.parse(fs.readFileSync(path.join(geminiDir, ".addons.json"), "utf8"));
+    assert.equal(addons.uiLanguage, "id");
+    assert.equal(addons.responseLanguage, "Bahasa Indonesia");
+    assert.deepEqual(addons.installedStacks, ["dotnet", "db"]);
+    assert.equal(addons.centralMemory, false);
+
+    const verifyRes = runCliSubprocess(["verify"], { ANTIGRAVITY_HOME: tmpHome });
+    assert.equal(verifyRes.status, 0, verifyRes.stderr || verifyRes.stdout);
+    assert.match(verifyRes.stdout, /HASIL:.*komponen wajib OK/);
+  });
+});
+
+test("cli.mjs Add-on B (local & localhost) and Add-on C (remote + tunnel) install, verify, and uninstall cleanly", () => {
+  // 1. Add-on B: local mode
+  withTempHome((tmpHome) => {
+    const geminiDir = path.join(tmpHome, ".gemini");
+    const res = runCliSubprocess(
+      ["install", "--non-interactive", "--gemini-mode=overwrite", "--with-memory", "--qdrant-mode=local"],
+      { ANTIGRAVITY_HOME: tmpHome }
+    );
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    assert.ok(fs.existsSync(path.join(geminiDir, "mcp", "central_memory_mcp.py")));
+    assert.ok(fs.existsSync(path.join(geminiDir, "mcp", "requirements.txt")));
+    assert.ok(fs.existsSync(path.join(geminiDir, "memory", "GLOBAL_RULES.md")));
+    assert.ok(fs.existsSync(path.join(geminiDir, "memory", "ARCHITECTURE_NOTES.md")));
+    assert.ok(fs.existsSync(path.join(geminiDir, "memory", "qdrant_local")));
+
+    const addons = JSON.parse(fs.readFileSync(path.join(geminiDir, ".addons.json"), "utf8"));
+    assert.equal(addons.centralMemory, true);
+    assert.equal(addons.qdrantMode, "local");
+    assert.equal(addons.sshTunnel, false);
+
+    const vRes = runCliSubprocess(["verify"], { ANTIGRAVITY_HOME: tmpHome });
+    assert.equal(vRes.status, 0, vRes.stderr || vRes.stdout);
+  });
+
+  // 2. Add-on B: localhost mode (generates bin/qdrant-config.yaml without forcing binary download in non-interactive)
+  withTempHome((tmpHome) => {
+    const geminiDir = path.join(tmpHome, ".gemini");
+    const res = runCliSubprocess(
+      ["install", "--non-interactive", "--gemini-mode=overwrite", "--with-memory", "--qdrant-mode=localhost"],
+      { ANTIGRAVITY_HOME: tmpHome }
+    );
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+    const cfgPath = path.join(geminiDir, "bin", "qdrant-config.yaml");
+    assert.ok(fs.existsSync(cfgPath), "qdrant-config.yaml must be generated");
+    const cfgRaw = fs.readFileSync(cfgPath, "utf8");
+    assert.match(cfgRaw, /http_port:\s*6333/);
+
+    const vRes = runCliSubprocess(["verify"], { ANTIGRAVITY_HOME: tmpHome });
+    assert.equal(vRes.status, 0, vRes.stderr || vRes.stdout);
+  });
+
+  // 3. Add-on B (remote) + Add-on C (--with-tunnel)
+  withTempHome((tmpHome) => {
+    const geminiDir = path.join(tmpHome, ".gemini");
+    const res = runCliSubprocess(
+      [
+        "install",
+        "--non-interactive",
+        "--gemini-mode=overwrite",
+        "--with-memory",
+        "--qdrant-mode=remote",
+        "--with-tunnel",
+      ],
+      { ANTIGRAVITY_HOME: tmpHome }
+    );
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+
+    const addons = JSON.parse(fs.readFileSync(path.join(geminiDir, ".addons.json"), "utf8"));
+    assert.equal(addons.centralMemory, true);
+    assert.equal(addons.qdrantMode, "remote");
+    if (process.platform === "win32") {
+      assert.equal(addons.sshTunnel, true);
+      assert.ok(fs.existsSync(path.join(geminiDir, "scripts", "qdrant-tunnel.ps1")));
+      assert.ok(fs.existsSync(path.join(geminiDir, "scripts", "qdrant-tunnel-hidden.vbs")));
+    }
+
+    const vRes = runCliSubprocess(["verify"], { ANTIGRAVITY_HOME: tmpHome });
+    assert.equal(vRes.status, 0, vRes.stderr || vRes.stdout);
+
+    const uRes = runCliSubprocess(["uninstall"], { ANTIGRAVITY_HOME: tmpHome });
+    assert.equal(uRes.status, 0, uRes.stderr || uRes.stdout);
+    assert.equal(fs.existsSync(path.join(geminiDir, "scripts", "qdrant-tunnel.ps1")), false);
+    assert.equal(fs.existsSync(path.join(geminiDir, "scripts", "qdrant-tunnel-hidden.vbs")), false);
+  });
+});
+
+test("cli.mjs clean-cache removes __pycache__, *.pyc, and dated graphify-out snapshots while preserving active reports", () => {
+  withTempHome((tmpDir) => {
+    const pycacheDir = path.join(tmpDir, "tests", "__pycache__");
+    const loosePyc = path.join(tmpDir, "mcp", "stale.pyc");
+    const oldSnapshotDir = path.join(tmpDir, "graphify-out", "2026-12-04");
+    const activeCacheDir = path.join(tmpDir, "graphify-out", "cache");
+    const reportFile = path.join(tmpDir, "graphify-out", "GRAPH_REPORT.md");
+    const graphJsonFile = path.join(tmpDir, "graphify-out", "graph.json");
+
+    fs.mkdirSync(pycacheDir, { recursive: true });
+    fs.mkdirSync(path.dirname(loosePyc), { recursive: true });
+    fs.mkdirSync(oldSnapshotDir, { recursive: true });
+    fs.mkdirSync(activeCacheDir, { recursive: true });
+
+    fs.writeFileSync(path.join(pycacheDir, "mod.cpython-312.pyc"), "bin", "utf8");
+    fs.writeFileSync(loosePyc, "bin", "utf8");
+    fs.writeFileSync(path.join(oldSnapshotDir, "old.json"), "{}", "utf8");
+    fs.writeFileSync(path.join(activeCacheDir, "entry.json"), "{}", "utf8");
+    fs.writeFileSync(reportFile, "# Graph Report\n", "utf8");
+    fs.writeFileSync(graphJsonFile, "{}\n", "utf8");
+
+    // 1. Default clean-cache keeps graphify-out/cache/ and active reports
+    const res1 = runCliSubprocess(["clean-cache", `--target-dir=${tmpDir}`]);
+    assert.equal(res1.status, 0, res1.stderr || res1.stdout);
+    assert.equal(fs.existsSync(pycacheDir), false);
+    assert.equal(fs.existsSync(loosePyc), false);
+    assert.equal(fs.existsSync(oldSnapshotDir), false);
+    assert.ok(fs.existsSync(activeCacheDir), "graphify-out/cache/ must be preserved by default");
+    assert.ok(fs.existsSync(reportFile), "GRAPH_REPORT.md must be preserved");
+    assert.ok(fs.existsSync(graphJsonFile), "graph.json must be preserved");
+
+    // 2. --purge-graphify-cache removes graphify-out/cache/ while still preserving reports
+    const res2 = runCliSubprocess([
+      "clean-cache",
+      "--purge-graphify-cache",
+      `--target-dir=${tmpDir}`,
+    ]);
+    assert.equal(res2.status, 0, res2.stderr || res2.stdout);
+    assert.equal(fs.existsSync(activeCacheDir), false);
+    assert.ok(fs.existsSync(reportFile), "GRAPH_REPORT.md must still be preserved");
+    assert.ok(fs.existsSync(graphJsonFile), "graph.json must still be preserved");
   });
 });

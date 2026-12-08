@@ -53,5 +53,9 @@ Whether you are fixing a typo, refining an agent prompt, adding a portable `SKIL
 - Place each skill in its own kebab-case directory containing a `SKILL.md` file.
 - Focus on concrete, actionable conventions, anti-patterns, and checklists rather than high-level theory.
 
-### 3. Cross-Platform Parity
-- If you modify installation, update, verification, or uninstall behavior
+### 3. Cross-Platform Parity & Repo Conventions
+- Read [AGENTS.md](AGENTS.md) before modifying repo files for architectural boundaries, zero-dependency Node.js ESM rules, `bundle.manifest.json` SSOT, `i18n.catalog.json` pure-ASCII LF rules, `*.sh` LF enforcement, and `team-lead.md` size limits.
+- If you modify installation, update, verification, or uninstall behavior, keep `scripts/cli.mjs` and both OS wrappers (`*.ps1` and `*.sh`) aligned and verified on Unix and Windows.
+
+### 4. Changelog & Documentation
+- Update the `[Unreleased]` section of [CHANGELOG.md](CHANGELOG.md) when submitting feature, guardrail, CLI, or breaking-change Pull Requests, and keep `README.md` / `README.id.md` in sync when user-facing behavior changes.

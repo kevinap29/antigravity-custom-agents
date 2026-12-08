@@ -56,7 +56,7 @@ chmod +x install.sh && ./install.sh
 
 ---
 
-## ✨ Key Features (v2.1 Modular Plugin Bundle)
+## ✨ Key Features (v2.2 Modular Plugin Bundle)
 
 - **11 Structured Custom Agents (7 Core + 4 Stack Packs):** 2 Main Agents (`team-lead` & `pr-fixer`), 5 Core Subagents (including read-only `code-explorer` on `flash` and convention-driven generalist `fullstack-engineer`), plus 4 optional Stack Add-on Specialists (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`).
 - **Modular `antigravity-sdlc` Plugin (`plugins/antigravity-sdlc/`):**
@@ -95,7 +95,7 @@ antigravity-custom-agents/
 │   └── qa-auditor.md           # Core Subagent: Code quality, build, security & parity auditor
 ├── plugins/                    # 2 independent Antigravity plugins
 │   ├── antigravity-sdlc/       # Modular SDLC bundle (skills, rules, PreToolUse guardrails)
-│   │   ├── plugin.json         # Plugin metadata (v2.1.0)
+│   │   ├── plugin.json         # Plugin metadata (v2.2.0)
 │   │   ├── hooks.json          # PreToolUse guardrail hook config (auto-resolved on install)
 │   │   ├── hooks/
 │   │   │   ├── sdlc-guardrails.mjs # Guardrail entrypoint (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
@@ -174,7 +174,7 @@ antigravity-custom-agents/
 
 ### Included Plugins (2 Modular Plugins)
 
-1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.1.0):**
+1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.2.0):**
    - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Legacy .NET Framework 4.x / ASP.NET WebForms patterns & static verification (non-SDK `.csproj`, `.designer.cs` sync, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: SvelteKit (Svelte 4 vs Svelte 5 runes) and .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, Windows target builds).

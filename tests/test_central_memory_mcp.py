@@ -693,7 +693,7 @@ class RuleConsistencyTests(unittest.TestCase):
             (REPO_ROOT / "plugins" / "antigravity-sdlc" / "plugin.json").read_text(encoding="utf-8")
         )
         plugin_version = plugin_json["version"]
-        self.assertEqual(plugin_version, "2.1.0")
+        self.assertEqual(plugin_version, "2.2.0")
 
         for name in ("README.md", "README.id.md"):
             with self.subTest(file=name):
@@ -981,22 +981,53 @@ class RuleConsistencyTests(unittest.TestCase):
                 self.assertIsInstance(servers[name]["args"], list)
 
     def test_installer_verifier_and_uninstaller_agent_lists_match_repo(self) -> None:
-        expected_files = sorted(p.name for p in (REPO_ROOT / "agents").glob("*.md"))
-        self.assertEqual(len(expected_files), 11)
+        manifest_path = REPO_ROOT / "bundle.manifest.json"
+        self.assertTrue(manifest_path.is_file(), "bundle.manifest.json must exist at repo root")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
-        script_specs = [
-            ("verify.ps1", r"\$expectedAgents\s*=\s*@\((.*?)\)"),
-            ("verify.sh", r"EXPECTED_AGENTS=\((.*?)\)"),
-            ("uninstall.ps1", r"\$bundleAgents\s*=\s*@\((.*?)\)"),
-            ("uninstall.sh", r"BUNDLE_AGENTS=\((.*?)\)"),
+        plugin_json = json.loads(
+            (REPO_ROOT / "plugins" / "antigravity-sdlc" / "plugin.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(manifest.get("schemaVersion"), 1)
+        self.assertEqual(manifest.get("bundleVersion"), plugin_json["version"])
+
+        expected_agent_files = sorted(p.name for p in (REPO_ROOT / "agents").glob("*.md"))
+        self.assertEqual(len(expected_agent_files), 11)
+        manifest_agents = sorted(
+            list(manifest.get("coreAgents", [])) + list(manifest.get("stackPacks", {}).values())
+        )
+        self.assertEqual(len(manifest.get("coreAgents", [])), 7)
+        self.assertEqual(len(manifest.get("stackPacks", {})), 4)
+        self.assertEqual(manifest_agents, expected_agent_files)
+
+        sdlc_root = REPO_ROOT / "plugins" / "antigravity-sdlc"
+        actual_sdlc_files = sorted(
+            p.relative_to(sdlc_root).as_posix() for p in sdlc_root.rglob("*") if p.is_file()
+        )
+        self.assertEqual(sorted(manifest.get("sdlcFiles", [])), actual_sdlc_files)
+
+        rtk_root = REPO_ROOT / "plugins" / "rtk"
+        actual_rtk_files = sorted(
+            p.relative_to(rtk_root).as_posix() for p in rtk_root.rglob("*") if p.is_file()
+        )
+        self.assertEqual(sorted(manifest.get("rtkFiles", [])), actual_rtk_files)
+
+        # Thin wrappers must delegate to scripts/cli.mjs without duplicating agent or SDLC file lists
+        wrapper_forbidden_patterns = [
+            ("verify.ps1", [r"\$expectedAgents\s*=", r"\$expectedSdlcFiles\s*="]),
+            ("verify.sh", [r"EXPECTED_AGENTS=", r"EXPECTED_SDLC_FILES="]),
+            ("uninstall.ps1", [r"\$bundleAgents\s*="]),
+            ("uninstall.sh", [r"BUNDLE_AGENTS="]),
         ]
-        for filename, pattern in script_specs:
-            with self.subTest(script=filename):
+        for filename, forbidden_patterns in wrapper_forbidden_patterns:
+            with self.subTest(wrapper=filename):
                 content = (REPO_ROOT / filename).read_text(encoding="utf-8")
-                match = re.search(pattern, content, flags=re.DOTALL)
-                self.assertIsNotNone(match, f"Could not locate agent array in {filename}")
-                listed = sorted(re.findall(r'"([^"]+\.md)"', match.group(1)))
-                self.assertEqual(listed, expected_files)
+                self.assertIn("cli.mjs", content, f"{filename} must delegate to scripts/cli.mjs")
+                for pattern in forbidden_patterns:
+                    self.assertIsNone(
+                        re.search(pattern, content),
+                        f"{filename} must not duplicate manifest array matching {pattern}",
+                    )
 
     def test_core_fallback_skills_and_phase0_preset_stack_pack_gates(self) -> None:
         skills_root = REPO_ROOT / "plugins" / "antigravity-sdlc" / "skills"
@@ -1044,35 +1075,26 @@ class RuleConsistencyTests(unittest.TestCase):
                 self.assertIn(ui_lib, explorer_text)
 
     def test_expected_sdlc_files_include_new_rules_in_sync(self) -> None:
-        cli_text = (REPO_ROOT / "scripts" / "cli.mjs").read_text(encoding="utf-8")
-        verify_ps1_text = (REPO_ROOT / "verify.ps1").read_text(encoding="utf-8")
-        verify_sh_text = (REPO_ROOT / "verify.sh").read_text(encoding="utf-8")
-
-        cli_match = re.search(
-            r"EXPECTED_SDLC_FILES\s*=\s*Object\.freeze\(\[(.*?)\]\)", cli_text, flags=re.DOTALL
+        manifest = json.loads(
+            (REPO_ROOT / "bundle.manifest.json").read_text(encoding="utf-8")
         )
-        ps1_match = re.search(
-            r"\$expectedSdlcFiles\s*=\s*@\((.*?)\)", verify_ps1_text, flags=re.DOTALL
-        )
-        sh_match = re.search(
-            r"EXPECTED_SDLC_FILES=\((.*?)\)", verify_sh_text, flags=re.DOTALL
-        )
-        self.assertIsNotNone(cli_match, "Missing EXPECTED_SDLC_FILES in scripts/cli.mjs")
-        self.assertIsNotNone(ps1_match, "Missing $expectedSdlcFiles in verify.ps1")
-        self.assertIsNotNone(sh_match, "Missing EXPECTED_SDLC_FILES in verify.sh")
-
-        cli_files = sorted(re.findall(r'"([^"]+)"', cli_match.group(1)))
-        ps1_files = sorted(p.replace("\\", "/") for p in re.findall(r'"([^"]+)"', ps1_match.group(1)))
-        sh_files = sorted(re.findall(r'"([^"]+)"', sh_match.group(1)))
-
-        for required in ("rules/RATIO_PROFILES.md", "rules/UI_STANDARDS.md"):
+        manifest_sdlc = sorted(manifest.get("sdlcFiles", []))
+        for required in (
+            "rules/ENGINEERING_RULES.md",
+            "rules/RATIO_PROFILES.md",
+            "rules/TEAM_LEAD_OPTIONAL_GATES.md",
+            "rules/UI_STANDARDS.md",
+        ):
             with self.subTest(required_rule=required):
-                self.assertIn(required, cli_files)
-                self.assertIn(required, ps1_files)
-                self.assertIn(required, sh_files)
+                self.assertIn(required, manifest_sdlc)
 
-        self.assertEqual(cli_files, ps1_files)
-        self.assertEqual(cli_files, sh_files)
+        cli_text = (REPO_ROOT / "scripts" / "cli.mjs").read_text(encoding="utf-8")
+        self.assertIn("bundle.manifest.json", cli_text)
+        self.assertNotRegex(
+            cli_text,
+            r"EXPECTED_SDLC_FILES\s*=\s*Object\.freeze\(\[\s*\"",
+            "scripts/cli.mjs must load EXPECTED_SDLC_FILES from bundle.manifest.json instead of hardcoding",
+        )
 
     def test_phase0_scope_estimation_and_post_discovery_auto_downgrade(self) -> None:
         explorer_text = (REPO_ROOT / "agents" / "code-explorer.md").read_text(encoding="utf-8")

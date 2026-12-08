@@ -185,10 +185,22 @@ function exportAgents(options = {}) {
   const uiStandardsMarkdown = fs.existsSync(uiStandardsPath)
     ? fs.readFileSync(uiStandardsPath, "utf8")
     : null;
-  const agentFiles = fs
-    .readdirSync(agentsDir)
-    .filter((f) => f.endsWith(".md"))
-    .sort((a, b) => a.localeCompare(b));
+  const manifestPath = path.join(repoRoot, "bundle.manifest.json");
+  let agentFiles;
+  if (fs.existsSync(manifestPath)) {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const core = Array.isArray(manifest.coreAgents) ? manifest.coreAgents : [];
+    const stackVals =
+      manifest.stackPacks && typeof manifest.stackPacks === "object"
+        ? Object.values(manifest.stackPacks)
+        : [];
+    agentFiles = [...new Set([...core, ...stackVals])].sort((a, b) => a.localeCompare(b));
+  } else {
+    agentFiles = fs
+      .readdirSync(agentsDir)
+      .filter((f) => f.endsWith(".md"))
+      .sort((a, b) => a.localeCompare(b));
+  }
 
   const agents = agentFiles.map((file) => {
     const raw = fs.readFileSync(path.join(agentsDir, file), "utf8");

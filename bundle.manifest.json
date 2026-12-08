@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "bundleVersion": "2.2.0",
+  "coreAgents": [
+    "code-explorer.md",
+    "devops-release.md",
+    "fullstack-engineer.md",
+    "pr-fixer.md",
+    "qa-auditor.md",
+    "team-lead.md",
+    "ui-prototyper.md"
+  ],
+  "stackPacks": {
+    "dotnet": "dotnet-backend.md",
+    "webforms": "webforms-legacy.md",
+    "frontend-mobile": "frontend-mobile.md",
+    "db": "db-engineer.md"
+  },
+  "legacyBundleAgents": [
+    "db-data-engineer.md",
+    "devops-git-ops.md",
+    "dotnet-cqrs-dev.md",
+    "dotnet-webforms-dev.md",
+    "frontend-mobile-dev.md",
+    "pr-review-fixer.md",
+    "qa-code-reviewer.md",
+    "sdlc-team-lead.md"
+  ],
+  "legacyBundleSkills": [
+    "dotnet-webforms-patterns",
+    "frontend-mobile-patterns",
+    "portainer-harbor-deploy"
+  ],
+  "sdlcFiles": [
+    "plugin.json",
+    "hooks.json",
+    "hooks/sdlc-guardrails.mjs",
+    "hooks/lib/config.mjs",
+    "hooks/lib/parser.mjs",
+    "hooks/lib/rules-db.mjs",
+    "hooks/lib/rules-git.mjs",
+    "hooks/lib/rules-wipe.mjs",
+    "rules/ENGINEERING_RULES.md",
+    "rules/RATIO_PROFILES.md",
+    "rules/TEAM_LEAD_OPTIONAL_GATES.md",
+    "rules/UI_STANDARDS.md",
+    "scripts/verify-gate.mjs",
+    "scripts/verify-gate.ps1",
+    "skills/db-sql-patterns/SKILL.md",
+    "skills/dotnet-cqrs-patterns/SKILL.md",
+    "skills/dotnet-webforms-patterns/SKILL.md",
+    "skills/frontend-mobile-patterns/SKILL.md",
+    "skills/portainer-harbor-deploy/SKILL.md"
+  ],
+  "rtkFiles": [
+    "plugin.json",
+    "hooks.json",
+    "rules/AGENTS.md"
+  ]
+}

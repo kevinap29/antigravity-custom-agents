@@ -235,7 +235,7 @@ test("All .sh lifecycle scripts support --ui-language=en|id and LF line endings"
     assert.equal(raw.includes("\r\n"), false, `${name} must use LF line endings`);
     assert.match(raw, /--ui-language=\*\)/, `${name} must handle --ui-language=*`);
     assert.match(raw, /--ui-language=en\|id/, `${name} --help must document --ui-language=en|id`);
-    assert.match(raw, /resolve_ui_language/, `${name} must call resolve_ui_language`);
+    assert.match(raw, /scripts\/cli\.mjs/, `${name} must delegate to scripts/cli.mjs`);
   }
 });
 
@@ -300,7 +300,7 @@ test("PowerShell headless E2E: default EN, explicit -UiLanguage id persistence, 
     // update.ps1 (in isolated non-git copy) should reuse saved "id" and forward to install.ps1 & verify.ps1
     const tmpBundle = path.join(tmpHome, "bundle-copy");
     fs.mkdirSync(tmpBundle, { recursive: true });
-    for (const item of ["install.ps1", "update.ps1", "verify.ps1", "uninstall.ps1", "scripts", "agents", "plugins", "templates"]) {
+    for (const item of ["bundle.manifest.json", "install.ps1", "update.ps1", "verify.ps1", "uninstall.ps1", "scripts", "agents", "plugins", "templates"]) {
       fs.cpSync(path.join(REPO_ROOT, item), path.join(tmpBundle, item), { recursive: true });
     }
     const resUpdate = spawnSync(

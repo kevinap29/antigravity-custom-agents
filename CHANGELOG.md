@@ -1,0 +1,61 @@
+# Changelog
+
+All notable changes to `antigravity-custom-agents` are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and release milestones follow the repository's semantic versioning (`plugins/antigravity-sdlc/plugin.json`).
+
+## [Unreleased]
+
+## [2.2.0] - 2026-12-08
+
+### Added
+- `bundle.manifest.json` as the Single Source of Truth (SSOT) manifest for core agents, stack packs, legacy migration lists, and plugin files.
+- Root `AGENTS.md` (`<= 4 KB`) documenting repository architecture, zero-dependency Node.js ESM conventions, SSOT rules, and verification commands.
+- `CHANGELOG.md` reconstructing release history from `v1.0.0` through `v2.1.0` and post-`v2.1.0` changes.
+- `node scripts/cli.mjs clean-cache` command and `.antigravityignore` rules for dated `graphify-out/20*/` snapshots to keep local working trees clean.
+- Expanded CI E2E coverage in `.github/workflows/verify.yml` for `bundle.manifest.json` validation, Add-on B (`--with-memory --qdrant-mode=local|localhost`), Add-on C (`-WithMemory -QdrantMode Remote -WithTunnel` + `qdrant-tunnel.ps1` fail-fast check), interactive CLI stdin E2E, and `python -B` test execution.
+- 3-Lane Complexity Matrix (`Lane 1 Direct`, `Lane 2 Small`, `Lane 3 Full SDLC`), Phase 0 scope estimation & post-discovery auto-downgrade, and on-demand reference docs (`RATIO_PROFILES.md`, `UI_STANDARDS.md`, `TEAM_LEAD_OPTIONAL_GATES.md`).
+- Modular guardrail rules (`plugins/antigravity-sdlc/hooks/lib/`), per-repo presets (`.antigravity-sdlc.json` / `AGENTS.md` opt-out markers), unified Node.js installer CLI (`scripts/cli.mjs` with `--lite`, `--stacks`, `--add-stacks`), `fullstack-engineer` Core agent, and cross-IDE exporter (`scripts/export-agents.mjs`).
+- Interactive EN/ID CLI language selector (`scripts/i18n.catalog.json`, `scripts/i18n.{ps1,sh}`), standardized agent naming (`team-lead`, `code-explorer`, `pr-fixer`, etc.), optional code-navigation MCP matrices (`Graphify`, `jCodeMunch`, `tokensave`, `Serena`), and expanded `context7`/`svelte`/`mobbin`/`modern-web-guidance`/URL-gated browser checks.
+
+### Changed
+- Consolidated installer/updater/verifier/uninstaller workflows around `scripts/cli.mjs` and `bundle.manifest.json` with thin OS wrappers (`*.ps1` / `*.sh`).
+- Slimmed `team-lead.md` to a `<= 10,000`-byte orchestration kernel and moved optional gates/ratios/UI standards to on-demand rule files.
+- Enforced LF line endings for `*.sh` and `scripts/i18n.catalog.json` via `.gitattributes`.
+
+## [2.1.0] - 2026-11-27
+
+### Added
+- Cross-platform Node.js deterministic quality/security gate (`plugins/antigravity-sdlc/scripts/verify-gate.mjs`) with backward-compatible `verify-gate.ps1` wrapper.
+- Automated Node.js unit/E2E tests (`tests/sdlc-guardrails.test.mjs`, `tests/verify-gate.test.mjs`) and Python MCP/rule-drift tests (`tests/test_central_memory_mcp.py`).
+- Structural `blueprint_fingerprint` staleness check (with `git_tree_hash` fallback) in `mcp/central_memory_mcp.py`.
+- Optional Graphify lookup & repo hygiene guardrails (`templates/.gitignore`, `AGENTS.md` hygiene rule).
+
+### Changed
+- Hardened `sdlc-guardrails.mjs` and unified hub-and-spoke rule references across agents.
+- Reduced subagent rule duplication and added concise output rules for `Lane 0`/`Lane 1A` tasks.
+- Fixed Windows `LASTEXITCODE` handling in `install.ps1` and `update.ps1`.
+
+## [2.0.0] - 2026-11-25
+
+### Added
+- Modular `plugins/antigravity-sdlc/` bundle with `PreToolUse` command guardrails (`hooks/sdlc-guardrails.mjs`), `rules/ENGINEERING_RULES.md`, and bundled domain `skills/*/SKILL.md`.
+- GitHub Actions verification workflow (`.github/workflows/verify.yml`) and `CONTRIBUTING.md`.
+- Deterministic verification gates and UI searchable dropdown audit rules.
+
+### Fixed
+- Prevented self-deletion in installers when `~/.gemini/antigravity/agents` is a directory symlink.
+
+## [1.5.0] - 2026-11-24
+
+### Added
+- Deterministic quality & security verification gate (`verify-gate.ps1`).
+- 3-mode Qdrant Central Memory MCP (`Local` embedded, `Localhost` native server, `Remote` VPS + Windows SSH tunnel `scripts/qdrant-tunnel*`).
+- Modular Core + Add-on A/B/C installers (`install/update/verify/uninstall.{ps1,sh}`).
+- Prototype Fidelity workflow (`ui-prototyper` -> `frontend-mobile` -> `qa-auditor`) and bilingual EN/ID documentation (`README*.md`, `CHEATSHEET*.md`).
+
+## [1.0.0] - 2026-11-23
+
+### Added
+- Initial release of Antigravity custom agents (`agents/*.md`), domain skills, and independent `plugins/rtk/` token optimizer plugin.
+- Starter project templates (`templates/`), `mcp_config.example.json`, prompt cheatsheet, and cross-platform lifecycle scripts.
