@@ -140,6 +140,10 @@ export function createTranslator(
   };
 }
 
+export function formatPrompt(text) {
+  return `${String(text).replace(/[:\s]+$/, "")}: `;
+}
+
 function createPrompter(input = process.stdin, writeRaw = (s) => process.stdout.write(s)) {
   const rl = readline.createInterface({ input, terminal: Boolean(input.isTTY) });
   const queue = [];
@@ -165,7 +169,7 @@ function createPrompter(input = process.stdin, writeRaw = (s) => process.stdout.
 
   return {
     async ask(promptText) {
-      writeRaw(promptText);
+      writeRaw(formatPrompt(promptText));
       if (queue.length > 0) {
         return queue.shift();
       }
@@ -310,7 +314,7 @@ async function resolveUiLanguage({
     writeOut("Select CLI language / Pilih bahasa CLI:");
     writeOut("  [1] English (Default) | [2] Bahasa Indonesia");
     const choice = (
-      await prompter.ask("Enter choice / Masukkan pilihan (1/2) [Default: 1]: ")
+      await prompter.ask("Enter choice / Masukkan pilihan (1/2) [Default: 1]")
     ).trim();
     if (choice === "2") return "id";
     return "en";
@@ -903,7 +907,7 @@ async function executeInstallOrSync({
         if (wingetBin) {
           let wantRtk = opts.installRtk;
           if (!wantRtk && isInteractive && prompter) {
-            const ans = await prompter.ask(`${t("install_core3_rtk_prompt")}: `);
+            const ans = await prompter.ask(t("install_core3_rtk_prompt"));
             wantRtk = isYes(ans);
           }
           if (wantRtk) {
@@ -954,11 +958,11 @@ async function executeInstallOrSync({
   if (!resolvedResponseLanguage && isInteractive && prompter) {
     writeOut(t("install_core5_lang_prompt"));
     writeOut(t("install_core5_lang_options"));
-    const langChoice = (await prompter.ask(`${t("install_core5_lang_ask")}: `)).trim();
+    const langChoice = (await prompter.ask(t("install_core5_lang_ask"))).trim();
     if (langChoice === "2") {
       resolvedResponseLanguage = "Bahasa Indonesia";
     } else if (langChoice === "3") {
-      const custom = (await prompter.ask(`${t("install_core5_lang_custom")}: `)).trim();
+      const custom = (await prompter.ask(t("install_core5_lang_custom"))).trim();
       resolvedResponseLanguage = custom || "English";
     } else {
       resolvedResponseLanguage = "English";
@@ -987,7 +991,7 @@ async function executeInstallOrSync({
         writeOut(t("install_core5_exists_opt1"));
         writeOut(t("install_core5_exists_opt2"));
         writeOut(t("install_core5_exists_opt3"));
-        const choice = (await prompter.ask(`${t("install_core5_exists_ask")}: `)).trim();
+        const choice = (await prompter.ask(t("install_core5_exists_ask"))).trim();
         mode = choice === "1" ? "overwrite" : choice === "2" ? "merge" : "skip";
       } else {
         writeOut(t("install_core5_noninteractive_skip"));
@@ -1048,7 +1052,7 @@ async function executeInstallOrSync({
         let wantSec = opts.withSecurityTools;
         if (!wantSec && isInteractive && prompter) {
           const ans = await prompter.ask(
-            `${t("install_addona_prompt_win", missingWinTools.join(", "))}: `
+            t("install_addona_prompt_win", missingWinTools.join(", "))
           );
           wantSec = isYes(ans);
         }
@@ -1117,7 +1121,7 @@ async function executeInstallOrSync({
     writeOut(t("install_addonb_start"));
     enableMemory = opts.withMemory || (isUpdate && savedData.centralMemory === true);
     if (!enableMemory && !isUpdate && isInteractive && prompter) {
-      const memAns = await prompter.ask(`${t("install_addonb_prompt")} `);
+      const memAns = await prompter.ask(t("install_addonb_prompt"));
       enableMemory = isYes(memAns);
     }
 
@@ -1152,7 +1156,7 @@ async function executeInstallOrSync({
                 ? t("install_addonb_qdrant_opt3_win")
                 : t("install_addonb_qdrant_opt3_unix")
             );
-            const qChoice = (await prompter.ask(`${t("install_addonb_qdrant_ask")} `)).trim();
+            const qChoice = (await prompter.ask(t("install_addonb_qdrant_ask"))).trim();
             resolvedQdrantMode =
               qChoice === "2" ? "localhost" : qChoice === "3" ? "remote" : "local";
           } else {
@@ -1246,7 +1250,7 @@ async function executeInstallOrSync({
         } else {
           let wantVenv = false;
           if (isInteractive && prompter) {
-            const vAns = await prompter.ask(`${t("install_addonb_venv_prompt", venvDir)} `);
+            const vAns = await prompter.ask(t("install_addonb_venv_prompt", venvDir));
             wantVenv = isYes(vAns);
           }
           if (wantVenv) {
@@ -1301,7 +1305,7 @@ async function executeInstallOrSync({
         writeOut(t("install_addonc_skip_mode", resolvedQdrantMode));
       } else {
         if (!enableTunnel && enableMemory && resolvedQdrantMode === "remote" && isInteractive && prompter) {
-          const tunAns = await prompter.ask(`${t("install_addonc_prompt")}: `);
+          const tunAns = await prompter.ask(t("install_addonc_prompt"));
           enableTunnel = isYes(tunAns);
         }
         if (enableTunnel) {
@@ -1319,11 +1323,11 @@ async function executeInstallOrSync({
               writeOut(t("install_addonc_ssh_exists", existingSshHost, existingSshPort));
             } else if (isInteractive && prompter) {
               const inputHost = (
-                await prompter.ask(`${t("install_addonc_ssh_host_prompt")}: `)
+                await prompter.ask(t("install_addonc_ssh_host_prompt"))
               ).trim();
               if (inputHost) {
                 const inputPort =
-                  (await prompter.ask(`${t("install_addonc_ssh_port_prompt")}: `)).trim() || "22";
+                  (await prompter.ask(t("install_addonc_ssh_port_prompt"))).trim() || "22";
                 setWindowsUserEnv("QDRANT_SSH_HOST", inputHost, env);
                 setWindowsUserEnv("QDRANT_SSH_PORT", inputPort, env);
                 writeOut(t("install_addonc_ssh_saved", inputHost, inputPort));
@@ -1686,7 +1690,7 @@ function executeUninstall({ paths, t, isWindows, writeOut }) {
   writeOut(t("common_target_dir", paths.geminiDir));
   writeOut("");
 
-  writeOut(t("uninstall_step1"));
+  writeOut(t("uninstall_step1", ALL_AGENTS.length));
   for (const agent of [...ALL_AGENTS, ...LEGACY_BUNDLE_AGENTS]) {
     for (const dir of [paths.configAgentsDir, paths.antigravityAgentsDir]) {
       const targetPath = path.join(dir, agent);

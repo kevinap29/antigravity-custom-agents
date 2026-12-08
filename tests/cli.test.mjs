@@ -12,6 +12,9 @@ import {
   CORE_AGENTS,
   EXPECTED_SDLC_FILES,
   STACK_PACKS,
+  createTranslator,
+  formatPrompt,
+  loadCatalog,
   parseStacks,
   runCli,
 } from "../scripts/cli.mjs";
@@ -185,6 +188,10 @@ test("cli.mjs install --stacks=dotnet,db (9 agents) -> update --add-stacks=webfo
 
     const resUn = runCliSubprocess(["uninstall"], { ANTIGRAVITY_HOME: tmpHome });
     assert.equal(resUn.status, 0, resUn.stderr || resUn.stdout);
+    assert.match(
+      resUn.stdout,
+      new RegExp(`Removing ${ALL_AGENTS.length} bundled Custom Agents`)
+    );
     assert.deepEqual(listMd(path.join(geminiDir, "config", "agents")), ["my-personal-agent.md"]);
     assert.deepEqual(listMd(path.join(geminiDir, "antigravity", "agents")), []);
     assert.equal(fs.existsSync(path.join(geminiDir, "config", "plugins", "antigravity-sdlc")), false);
@@ -281,6 +288,95 @@ test("PowerShell wrappers (-Lite, -Stacks, -AddStacks, verify, uninstall) work e
   });
 });
 
+test("formatPrompt normalizes all catalog prompt keys across {en, id} x {win, unix} to single trailing ': '", () => {
+  assert.equal(formatPrompt("Prompt"), "Prompt: ");
+  assert.equal(formatPrompt("Prompt: "), "Prompt: ");
+  assert.equal(formatPrompt("Prompt: : "), "Prompt: ");
+  assert.equal(formatPrompt("Prompt:  "), "Prompt: ");
+  assert.equal(formatPrompt("Prompt   "), "Prompt: ");
+
+  const catalog = loadCatalog();
+  const promptCases = [
+    ["install_core1_stacks_prompt", [ALL_STACKS.join(",")]],
+    ["install_core3_rtk_prompt", []],
+    ["install_core5_lang_ask", []],
+    ["install_core5_lang_custom", []],
+    ["install_core5_exists_ask", []],
+    ["install_addona_prompt_win", ["Gitleaks.Gitleaks, AquaSecurity.Trivy"]],
+    ["install_addona_prompt_unix", ["gitleaks, trivy"]],
+    ["install_addonb_prompt", []],
+    ["install_addonb_qdrant_ask", []],
+    ["install_addonb_venv_prompt", ["/tmp/.gemini/mcp/.venv"]],
+    ["install_addonc_prompt", []],
+    ["install_addonc_ssh_host_prompt", []],
+    ["install_addonc_ssh_port_prompt", []],
+  ];
+
+  const langPromptRe = /\(1\/2\/3\) \[Default: 1\]:?\s*$/;
+  const stackPromptRe = /(?:Pilih Stack Pack opsional|Select optional Stack Packs).*\[Default: all\]:\s*$/;
+  const yesNoPromptRe = /\(y\/N\):?\s*$/;
+  const yesNoKeys = new Set([
+    "install_core3_rtk_prompt",
+    "install_addona_prompt_win",
+    "install_addona_prompt_unix",
+    "install_addonb_prompt",
+    "install_addonb_venv_prompt",
+    "install_addonc_prompt",
+  ]);
+
+  for (const language of ["en", "id"]) {
+    for (const isWindows of [true, false]) {
+      const t = createTranslator(catalog, language, isWindows);
+      const ctx = `lang=${language}, isWindows=${isWindows}`;
+
+      for (const [key, args] of promptCases) {
+        const raw = t(key, ...args);
+        assert.notEqual(raw, key, `Expected catalog key '${key}' to resolve (${ctx})`);
+        assert.equal(/\{\d+\}/.test(raw), false, `Uninterpolated placeholder in '${key}' (${ctx})`);
+
+        const formatted = formatPrompt(raw);
+        assert.match(
+          formatted,
+          /[^:\s]: $/,
+          `Expected single trailing ': ' for '${key}' (${ctx}), got ${JSON.stringify(formatted)}`
+        );
+        assert.equal(
+          formatted.includes(": : "),
+          false,
+          `Unexpected double colon ': : ' for '${key}' (${ctx}): ${JSON.stringify(formatted)}`
+        );
+        assert.equal(
+          formatted.endsWith(":  "),
+          false,
+          `Unexpected double space ':  ' for '${key}' (${ctx}): ${JSON.stringify(formatted)}`
+        );
+
+        if (key === "install_core5_lang_ask") {
+          assert.match(
+            formatted,
+            langPromptRe,
+            `install_core5_lang_ask must match interactive responder regex (${ctx}): ${JSON.stringify(formatted)}`
+          );
+        }
+        if (key === "install_core1_stacks_prompt") {
+          assert.match(
+            formatted,
+            stackPromptRe,
+            `install_core1_stacks_prompt must match interactive responder regex (${ctx}): ${JSON.stringify(formatted)}`
+          );
+        }
+        if (yesNoKeys.has(key)) {
+          assert.match(
+            formatted,
+            yesNoPromptRe,
+            `${key} must match yes/no responder regex (${ctx}): ${JSON.stringify(formatted)}`
+          );
+        }
+      }
+    }
+  }
+});
+
 test("cli.mjs interactive E2E via prompt-aware stdin persists .addons.json and passes verify", async () => {
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "ag-cli-test-"));
   try {
@@ -323,9 +419,40 @@ test("cli.mjs interactive E2E via prompt-aware stdin persists .addons.json and p
       }
     });
 
+    const timeoutMs = 15_000;
+    let timer;
     const exitCode = await new Promise((resolve, reject) => {
-      child.on("error", reject);
-      child.on("close", resolve);
+      let settled = false;
+      const settle = (fn, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        fn(value);
+      };
+
+      timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          // Ignore kill errors if process already exited
+        }
+        settle(
+          reject,
+          new Error(
+            [
+              `Interactive cli.mjs E2E timed out after ${timeoutMs}ms waiting for prompt match.`,
+              `Unmatched pending buffer: ${JSON.stringify(pending)}`,
+              `Stdout:\n${fullStdout}`,
+              `Stderr:\n${fullStderr}`,
+            ].join("\n")
+          )
+        );
+      }, timeoutMs);
+
+      child.once("error", (err) => settle(reject, err));
+      child.once("close", (code) => settle(resolve, code));
+    }).finally(() => {
+      clearTimeout(timer);
     });
 
     assert.equal(exitCode, 0, fullStderr || fullStdout);

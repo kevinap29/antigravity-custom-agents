@@ -13,6 +13,7 @@ jobs:
   validate-unix:
     name: Validate Scripts, Hooks, MCP & E2E (Ubuntu)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -139,6 +140,7 @@ jobs:
   validate-windows:
     name: Validate PowerShell Scripts & E2E (Windows)
     runs-on: windows-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -260,10 +262,12 @@ jobs:
           $env:QDRANT_SSH_HOST = ""
           try {
             & pwsh -NoProfile -File .\scripts\qdrant-tunnel.ps1
-            if ($LASTEXITCODE -eq 0) {
+            $tunnelExitCode = $LASTEXITCODE
+            $global:LASTEXITCODE = 0
+            if ($tunnelExitCode -eq 0) {
               throw "Expected scripts/qdrant-tunnel.ps1 to exit non-zero when QDRANT_SSH_HOST is empty"
             }
-            Write-Host "[OK] qdrant-tunnel.ps1 failed fast with exit code $LASTEXITCODE when QDRANT_SSH_HOST is empty." -ForegroundColor Green
+            Write-Host "[OK] qdrant-tunnel.ps1 failed fast with exit code $tunnelExitCode when QDRANT_SSH_HOST is empty." -ForegroundColor Green
           } finally {
             if ($null -eq $prevSshHost) {
               Remove-Item Env:QDRANT_SSH_HOST -ErrorAction SilentlyContinue
