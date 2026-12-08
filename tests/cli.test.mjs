@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -281,28 +281,55 @@ test("PowerShell wrappers (-Lite, -Stacks, -AddStacks, verify, uninstall) work e
   });
 });
 
-test("cli.mjs interactive E2E via piped stdin persists .addons.json and passes verify", () => {
-  withTempHome((tmpHome) => {
+test("cli.mjs interactive E2E via prompt-aware stdin persists .addons.json and passes verify", async () => {
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "ag-cli-test-"));
+  try {
     const geminiDir = path.join(tmpHome, ".gemini");
-    // Prompt sequence:
-    // 1. UI language -> 2 (id)
-    // 2. Stack packs -> dotnet,db
-    // 3. Response language -> 2 (Bahasa Indonesia)
-    // 4. Remaining optional prompts (RTK / Add-on A / Add-on B / Add-on C) -> n
-    const pipedAnswers = ["2", "dotnet,db", "2", "n", "n", "n", "n", "n"].join("\n") + "\n";
-
-    const res = spawnSync(
+    const child = spawn(
       process.execPath,
       [CLI_PATH, "install", "--interactive", "--gemini-mode=overwrite"],
       {
         cwd: REPO_ROOT,
-        encoding: "utf8",
-        input: pipedAnswers,
+        stdio: ["pipe", "pipe", "pipe"],
         env: { ...process.env, ANTIGRAVITY_HOME: tmpHome },
       }
     );
-    assert.equal(res.status, 0, res.stderr || res.stdout);
-    assert.match(res.stdout, /INSTALASI SELESAI!/);
+
+    let fullStdout = "";
+    let fullStderr = "";
+    let pending = "";
+
+    const promptResponders = [
+      { match: /Enter choice \/ Masukkan pilihan \(1\/2\) \[Default: 1\]:\s*$/, answer: "2" },
+      { match: /(?:Pilih Stack Pack opsional|Select optional Stack Packs).*\[Default: all\]:\s*$/, answer: "dotnet,db" },
+      { match: /\(1\/2\/3\) \[Default: 1\]:?\s*$/, answer: "2" },
+      { match: /\(y\/N\):?\s*$/, answer: "n" },
+    ];
+
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => {
+      fullStderr += chunk;
+    });
+    child.stdout.on("data", (chunk) => {
+      fullStdout += chunk;
+      pending += chunk;
+      for (const { match, answer } of promptResponders) {
+        if (match.test(pending)) {
+          pending = "";
+          child.stdin.write(`${answer}\n`);
+          break;
+        }
+      }
+    });
+
+    const exitCode = await new Promise((resolve, reject) => {
+      child.on("error", reject);
+      child.on("close", resolve);
+    });
+
+    assert.equal(exitCode, 0, fullStderr || fullStdout);
+    assert.match(fullStdout, /INSTALASI SELESAI!/);
 
     const addons = JSON.parse(fs.readFileSync(path.join(geminiDir, ".addons.json"), "utf8"));
     assert.equal(addons.uiLanguage, "id");
@@ -313,7 +340,9 @@ test("cli.mjs interactive E2E via piped stdin persists .addons.json and passes v
     const verifyRes = runCliSubprocess(["verify"], { ANTIGRAVITY_HOME: tmpHome });
     assert.equal(verifyRes.status, 0, verifyRes.stderr || verifyRes.stdout);
     assert.match(verifyRes.stdout, /HASIL:.*komponen wajib OK/);
-  });
+  } finally {
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  }
 });
 
 test("cli.mjs Add-on B (local & localhost) and Add-on C (remote + tunnel) install, verify, and uninstall cleanly", () => {
