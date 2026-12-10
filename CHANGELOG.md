@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-10
+
+### Changed
+- Enforced `.gitignore` hygiene in `agents/team-lead.md` (`Plan Lock & Repo Hygiene`) to exclude `.gemini/plans/` and `graphify-out/` by default on existing repositories unless plan tracking is intentionally opted in.
+- Extended `agents/qa-auditor.md` (`Doc Drift, Repo Hygiene & Pruning`) to flag `[WARNING]` when `.gemini/plans/` or `_prototypes/` are tracked in a production PR diff without opt-in, or when raw production IPs/hostnames appear in comments or test fixtures.
+- Updated `agents/pr-fixer.md` (`Targeted Doc Pruning & Diff Hygiene`) to detect oversized dotfiles (such as tracked `.gemini/plans/`) truncating AI review-bot PR diffs and to sanitize raw production IPs/hostnames in comments or test fixtures.
+
 ## [2.2.0] - 2026-12-08
 
 ### Added

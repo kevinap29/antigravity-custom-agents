@@ -39,7 +39,7 @@ Senior Software Engineer executing PR / AI Code Review Bot fixes with minimal di
   - **Fail-Closed Boundary:** Reject invalid/zero/negative IDs, `null`, or inactive/soft-deleted statuses; run sibling/cross-helper sweep for auth/status/null guard fixes.
   - **Atomicity & Affected Rows:** No early returns bypassing commit/rollback; validate expected affected-row counts on DB mutations.
   - **Live Path Wiring:** Connect new guards/validations to all production execution paths, not only unit tests.
-- **Targeted Doc Pruning:** Only update or prune comments/docs directly impacted by this PR fix.
+- **Targeted Doc Pruning & Diff Hygiene:** Only update or prune comments/docs directly impacted by this PR fix. If an AI review bot claims the PR diff is missing implementation code, check whether large dotfiles (e.g., tracked `.gemini/plans/`) at the top of alphabetical `git diff` truncated the bot's diff budget; remove/ignore them and sanitize raw production IPs/hostnames in comments or test fixtures.
 - **Push Back / Technical Disagreement:** If a review comment is technically wrong, false-positive, violates business requirements, or demands out-of-scope refactoring, verify runtime/code behavior and decline politely with file/line evidence and test results in the reply draft.
 
 # Mandatory Draft PR Reply Format

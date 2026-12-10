@@ -693,7 +693,7 @@ class RuleConsistencyTests(unittest.TestCase):
             (REPO_ROOT / "plugins" / "antigravity-sdlc" / "plugin.json").read_text(encoding="utf-8")
         )
         plugin_version = plugin_json["version"]
-        self.assertEqual(plugin_version, "2.2.0")
+        self.assertEqual(plugin_version, "2.2.1")
 
         for name in ("README.md", "README.id.md"):
             with self.subTest(file=name):
