@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "bundleVersion": "2.2.1",
+  "bundleVersion": "2.2.2",
   "coreAgents": [
     "code-explorer.md",
     "devops-release.md",

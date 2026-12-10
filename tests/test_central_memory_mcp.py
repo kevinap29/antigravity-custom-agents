@@ -693,7 +693,7 @@ class RuleConsistencyTests(unittest.TestCase):
             (REPO_ROOT / "plugins" / "antigravity-sdlc" / "plugin.json").read_text(encoding="utf-8")
         )
         plugin_version = plugin_json["version"]
-        self.assertEqual(plugin_version, "2.2.1")
+        self.assertEqual(plugin_version, "2.2.2")
 
         for name in ("README.md", "README.id.md"):
             with self.subTest(file=name):
@@ -736,17 +736,32 @@ class RuleConsistencyTests(unittest.TestCase):
         self.assertNotIn("> 15", ui_proto_text)
 
         team_lead_path = REPO_ROOT / "agents" / "team-lead.md"
-        team_lead_bytes = team_lead_path.stat().st_size
-        self.assertLessEqual(
-            team_lead_bytes,
-            10000,
-            f"team-lead.md thin kernel must stay <= 10000 bytes (got {team_lead_bytes})",
-        )
+        self._assert_team_lead_size_budget(team_lead_path)
         team_lead_text = team_lead_path.read_text(encoding="utf-8")
         output_section = team_lead_text.split("# Mandatory Final Output Format", 1)[1]
         self.assertIn("`Lane 1 (Direct)`", output_section)
         self.assertIn("**skip** the 3 handover tables", output_section)
         self.assertIn("`Lane 2 (Small)` & `Lane 3 (Full SDLC)`", output_section)
+
+    def _assert_team_lead_size_budget(self, team_lead_path: Path) -> None:
+        raw_bytes = team_lead_path.read_bytes()
+        self.assertNotIn(
+            b"\r\n",
+            raw_bytes,
+            "team-lead.md must use LF line endings only (enforced by .gitattributes: `agents/*.md text eol=lf`)",
+        )
+        raw_size = len(raw_bytes)
+        self.assertLessEqual(
+            raw_size,
+            10000,
+            f"team-lead.md thin kernel must stay <= 10000 bytes (got {raw_size})",
+        )
+        crlf_projected_size = len(raw_bytes.replace(b"\n", b"\r\n"))
+        self.assertLessEqual(
+            crlf_projected_size,
+            10000,
+            f"team-lead.md CRLF-projected size must stay <= 10000 bytes for Windows checkout headroom (got {crlf_projected_size})",
+        )
 
     @staticmethod
     def _parse_frontmatter(agent_path: Path) -> str:
@@ -1104,7 +1119,7 @@ class RuleConsistencyTests(unittest.TestCase):
         self.assertNotIn("dropdown", explorer_text.lower())
 
         team_lead_path = REPO_ROOT / "agents" / "team-lead.md"
-        self.assertLessEqual(team_lead_path.stat().st_size, 10000)
+        self._assert_team_lead_size_budget(team_lead_path)
         team_lead_text = team_lead_path.read_text(encoding="utf-8")
         self.assertIn("Estimated Scope", team_lead_text)
         self.assertIn("auto-downgrade", team_lead_text.lower())

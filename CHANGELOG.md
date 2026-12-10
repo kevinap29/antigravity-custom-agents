@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-12-10
+
+### Fixed
+- Trimmed `agents/team-lead.md` wording (lossless) to restore safe headroom under the 10,000-byte thin-kernel budget across both LF and CRLF checkouts.
+- Locked LF line endings for `agents/*.md` and `AGENTS.md` in `.gitattributes` so Windows CI checkouts do not inflate byte-budgeted Markdown files with CRLF.
+- Consolidated and hardened `tests/test_central_memory_mcp.py` thin-kernel size assertions to verify LF line endings and both raw and CRLF-projected `<= 10,000`-byte compliance.
+
 ## [2.2.1] - 2026-12-10
 
 ### Changed
