@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO_ROOT = path.resolve(__dirname, "..");
-const VALID_TARGETS = new Set(["claude", "cursor", "codex", "all"]);
+const VALID_TARGETS = new Set(["claude", "cursor", "codex", "kilo", "all"]);
 
 function parseAgentMarkdown(content, filename = "") {
   const normalized = content.replace(/\r\n/g, "\n");
@@ -155,6 +155,82 @@ function buildCodexBundle(rulesMarkdown, agents, uiStandardsMarkdown = null) {
   return sections.join("\n");
 }
 
+function kiloText(text) {
+  return text
+    .replace(/~\/\.gemini\/config\/plugins\/antigravity-sdlc\/rules\/([A-Z_]+\.md)/g, ".kilo/rules/$1")
+    .replace(/~\/\.gemini\/config\/plugins\/antigravity-sdlc\/skills\/([\w-]+\/SKILL\.md)/g, ".kilo/skills/$1")
+    .replace(/~\/\.gemini\/config\/plugins\/antigravity-sdlc\/scripts\/([\w.-]+)/g, ".kilo/scripts/$1")
+    .replace(/plugins\/antigravity-sdlc\/rules\/([A-Z_]+\.md)/g, ".kilo/rules/$1")
+    .replace(/plugins\/antigravity-sdlc\/skills\/([\w-]+\/SKILL\.md)/g, ".kilo/skills/$1")
+    .replace(/plugins\/antigravity-sdlc\/scripts\/([\w.-]+)/g, ".kilo/scripts/$1")
+    .replace(/\.gemini\/plans\//g, ".kilo/plans/")
+    .replace(/\.gemini\/plans\b/g, ".kilo/plans")
+    .replace(/"\.gemini", "plans"/g, '".kilo", "plans"')
+    .replace(/\.gemini\/config\//g, ".kilo/")
+    .replace(/\b(?:read_file|write_file|edit_file|run_command|invoke_subagent|send_message|manage_subagents)\b/g, (name) => ({
+      read_file: "read", write_file: "write", edit_file: "edit", run_command: "bash",
+      invoke_subagent: "task", send_message: "task", manage_subagents: "task",
+    })[name])
+    .replace(/<mcp_servers>/g, "configured MCP servers")
+    .replace(/`Model: (?:flash_lite|flash|inherit|pro)`/g, "`available model`")
+    .replace(/\b(?:flash_lite|flash|inherit|pro) -> (?:flash_lite|flash|inherit|pro)(?: -> (?:flash_lite|flash|inherit|pro))?/g, "a user-configured model")
+    .replace(/\[Routing: Effort=<Low\|Medium\|High> \| Model=<inherit\|pro\|flash\|flash_lite>\]/g, "[Routing: Effort=<Low|Medium|High>]")
+    .replace(/\.kilo\/rules\/\.kilo\/rules\//g, ".kilo/rules/")
+    .replace(/\.kilo\/skills\/\.kilo\/skills\//g, ".kilo/skills/");
+}
+
+function buildKiloAgentFile(agent) {
+  const readOnly = agent.name === "code-explorer" || agent.name === "qa-auditor";
+  const canEdit = agent.tools.some((tool) => tool === "edit_file" || tool === "write_file");
+  const canDelegate = agent.tools.includes("invoke_subagent");
+  const lines = [
+    "---", `description: ${agent.description}`, `mode: ${agent.mainAgent ? "primary" : "subagent"}`,
+    "permission:", "  read: allow", "  glob: allow", "  grep: allow",
+    `  edit: ${canEdit ? "allow" : "deny"}`,
+    `  apply_patch: ${canEdit ? "allow" : "deny"}`,
+    `  bash: ${readOnly ? "deny" : agent.tools.includes("run_command") ? "ask" : "deny"}`,
+    `  task: ${canDelegate ? "allow" : "deny"}`,
+    "---", "",
+    "Use project-local `.kilo/rules/ENGINEERING_RULES.md` and, for UI work, `.kilo/rules/UI_STANDARDS.md`.",
+    "Use `task` for delegated subagents; it does not provide direct peer messaging or lifecycle management. Do not assume a specific model is installed.",
+    ...(readOnly ? ["This agent cannot edit files or run shell commands. Inspect with `read`, `glob`, and `grep`; report tests as pending rather than claiming to run them."] : []),
+    "", kiloText(agent.body), "",
+  ];
+  return lines.join("\n");
+}
+
+function exportKilo(repoRoot, outDir, manifest, agents, options) {
+  const selected = options.lite ? [] : options.stacks === undefined ? Object.keys(manifest.stackPacks) : options.stacks;
+  for (const stack of selected) {
+    if (!Object.hasOwn(manifest.stackPacks, stack)) throw new Error(`Unknown Kilo Stack Pack: ${stack}`);
+  }
+  const names = new Set([...manifest.coreAgents, ...selected.map((stack) => manifest.stackPacks[stack])].map((file) => path.basename(file, ".md")));
+  const files = [];
+  for (const agent of agents.filter((item) => names.has(item.name))) {
+    files.push(writeOutFile(path.join(outDir, ".kilo", "agent", `${agent.name}.md`), buildKiloAgentFile(agent)));
+  }
+  const source = path.join(repoRoot, "plugins", "antigravity-sdlc");
+  for (const rule of ["ENGINEERING_RULES.md", "UI_STANDARDS.md", "RATIO_PROFILES.md", "TEAM_LEAD_OPTIONAL_GATES.md"]) {
+    files.push(writeOutFile(path.join(outDir, ".kilo", "rules", rule), kiloText(fs.readFileSync(path.join(source, "rules", rule), "utf8"))));
+  }
+  for (const skill of ["db-sql-patterns", "dotnet-cqrs-patterns", "dotnet-webforms-patterns", "frontend-mobile-patterns", "portainer-harbor-deploy"]) {
+    files.push(writeOutFile(path.join(outDir, ".kilo", "skills", skill, "SKILL.md"), kiloText(fs.readFileSync(path.join(source, "skills", skill, "SKILL.md"), "utf8"))));
+  }
+  for (const script of ["verify-gate.mjs", "verify-gate.ps1"]) {
+    files.push(writeOutFile(path.join(outDir, ".kilo", "scripts", script), kiloText(fs.readFileSync(path.join(source, "scripts", script), "utf8"))));
+  }
+  files.push(writeOutFile(path.join(outDir, ".kilo", "plugin", "sdlc-guardrails.js"), fs.readFileSync(path.join(repoRoot, "scripts", "kilo-guardrail-plugin.js"), "utf8")));
+  files.push(writeOutFile(path.join(outDir, ".kilo", "guardrails", "sdlc-guardrails.mjs"), fs.readFileSync(path.join(source, "hooks", "sdlc-guardrails.mjs"), "utf8")));
+  for (const lib of ["config.mjs", "parser.mjs", "rules-db.mjs", "rules-git.mjs", "rules-wipe.mjs"]) {
+    let contents = fs.readFileSync(path.join(source, "hooks", "lib", lib), "utf8");
+    if (lib === "rules-git.mjs") {
+      contents = contents.replace('allowGitCommit === true || process.env.SDLC_ALLOW_GIT_COMMIT === "1"', "allowGitCommit === true");
+    }
+    files.push(writeOutFile(path.join(outDir, ".kilo", "guardrails", "lib", lib), contents));
+  }
+  return files;
+}
+
 function writeOutFile(filePath, content) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, content, "utf8");
@@ -167,7 +243,7 @@ function exportAgents(options = {}) {
   const target = (options.target || "all").toLowerCase();
 
   if (!VALID_TARGETS.has(target)) {
-    throw new Error(`Invalid export target '${target}'. Expected one of: claude, cursor, codex, all.`);
+    throw new Error(`Invalid export target '${target}'. Expected one of: claude, cursor, codex, kilo, all.`);
   }
 
   const agentsDir = path.join(repoRoot, "agents");
@@ -187,8 +263,9 @@ function exportAgents(options = {}) {
     : null;
   const manifestPath = path.join(repoRoot, "bundle.manifest.json");
   let agentFiles;
+  let manifest;
   if (fs.existsSync(manifestPath)) {
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     const core = Array.isArray(manifest.coreAgents) ? manifest.coreAgents : [];
     const stackVals =
       manifest.stackPacks && typeof manifest.stackPacks === "object"
@@ -240,6 +317,11 @@ function exportAgents(options = {}) {
     writtenFiles.push(writeOutFile(dest, buildCodexBundle(rulesMarkdown, agents, uiStandardsMarkdown)));
   }
 
+  if (target === "kilo" || target === "all") {
+    if (!manifest) throw new Error("Kilo export requires bundle.manifest.json");
+    writtenFiles.push(...exportKilo(repoRoot, outDir, manifest, agents, options));
+  }
+
   return { target, outDir, agentCount: agents.length, writtenFiles };
 }
 
@@ -247,9 +329,14 @@ function parseExportArgs(argv) {
   let target = "all";
   let outDir = ".";
   let repoRoot = DEFAULT_REPO_ROOT;
+  let stacks;
+  let lite = false;
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    if (arg === "--lite") { lite = true; continue; }
+    if (arg.startsWith("--stacks=")) { stacks = arg.slice(9).split(",").filter(Boolean); continue; }
+    if (arg === "--stacks" && i + 1 < argv.length) { stacks = argv[++i].split(",").filter(Boolean); continue; }
     if (arg === "--target" && i + 1 < argv.length) {
       target = argv[++i];
       continue;
@@ -276,7 +363,7 @@ function parseExportArgs(argv) {
     }
   }
 
-  return { target, outDir, repoRoot };
+  return { target, outDir, repoRoot, stacks, lite };
 }
 
 function main() {

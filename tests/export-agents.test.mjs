@@ -137,6 +137,7 @@ test("exportAgents generates valid claude, cursor, and codex targets in temp dir
     assert.ok(fs.existsSync(path.join(tmpDir, ".claude", "agents", "team-lead.md")));
     assert.ok(fs.existsSync(path.join(tmpDir, ".cursor", "rules", "antigravity-engineering-rules.mdc")));
     assert.ok(fs.existsSync(path.join(tmpDir, "AGENTS.md")));
+    assert.ok(fs.existsSync(path.join(tmpDir, ".kilo", "agent", "team-lead.md")));
   });
 
   // 5. Invalid target throws
@@ -145,6 +146,29 @@ test("exportAgents generates valid claude, cursor, and codex targets in temp dir
       () => exportAgents({ repoRoot: REPO_ROOT, outDir: tmpDir, target: "invalid" }),
       /Invalid export target/
     );
+  });
+});
+
+test("Kilo export isolates agents, skills, guardrail and optional Stack Packs", () => {
+  withTempDir((tmpDir) => {
+    const lite = exportAgents({ repoRoot: REPO_ROOT, outDir: tmpDir, target: "kilo", lite: true });
+    assert.equal(lite.writtenFiles.filter((file) => file.includes(`${path.sep}agent${path.sep}`)).length, 7);
+    assert.equal(fs.existsSync(path.join(tmpDir, "AGENTS.md")), false);
+    assert.equal(fs.existsSync(path.join(tmpDir, ".kilo", "agent", "db-engineer.md")), false);
+    const explorer = fs.readFileSync(path.join(tmpDir, ".kilo", "agent", "code-explorer.md"), "utf8");
+    assert.match(explorer, /mode: subagent/);
+    assert.match(explorer, /edit: deny/);
+    assert.match(explorer, /bash: deny/);
+    assert.doesNotMatch(explorer, /model: flash|commandExecutionPolicy: sandbox|~\/\.gemini/);
+    assert.ok(fs.existsSync(path.join(tmpDir, ".kilo", "plugin", "sdlc-guardrails.js")));
+    assert.ok(fs.existsSync(path.join(tmpDir, ".kilo", "skills", "db-sql-patterns", "SKILL.md")));
+  });
+  withTempDir((tmpDir) => {
+    const result = exportAgents({ repoRoot: REPO_ROOT, outDir: tmpDir, target: "kilo", stacks: ["dotnet"] });
+    assert.equal(result.writtenFiles.filter((file) => file.includes(`${path.sep}agent${path.sep}`)).length, 8);
+    assert.ok(fs.existsSync(path.join(tmpDir, ".kilo", "agent", "dotnet-backend.md")));
+    assert.equal(fs.existsSync(path.join(tmpDir, ".kilo", "agent", "db-engineer.md")), false);
+    assert.throws(() => exportAgents({ repoRoot: REPO_ROOT, outDir: tmpDir, target: "kilo", stacks: ["unknown"] }), /Unknown Kilo Stack Pack/);
   });
 });
 
