@@ -27,7 +27,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Check Bash script syntax (.sh)
         run: |
@@ -49,10 +49,12 @@ jobs:
           node --check plugins/antigravity-sdlc/scripts/verify-gate.mjs
           node --check scripts/cli.mjs
           node --check scripts/export-agents.mjs
+          node --check scripts/kilo-cli.mjs
+          node --check scripts/kilo-guardrail-plugin.js
 
-      - name: Run Node.js unit tests (guardrails, verify-gate, i18n CLI, cli & export-agents)
+      - name: Run Node.js unit tests (guardrails, verify-gate, i18n CLI, cli, export-agents & kilo)
         run: |
-          node --test tests/sdlc-guardrails.test.mjs tests/verify-gate.test.mjs tests/i18n-cli.test.mjs tests/cli.test.mjs tests/export-agents.test.mjs
+          node --test tests
 
       - name: Run Python MCP & rule-drift unit tests
         run: |
@@ -154,7 +156,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
 
       - name: Check PowerShell script syntax (.ps1)
         shell: pwsh
@@ -195,9 +197,9 @@ jobs:
 
           if ($hasErrors) { exit 1 }
 
-      - name: Run Node.js unit tests (guardrails, verify-gate, i18n CLI, cli & export-agents)
+      - name: Run Node.js unit tests (guardrails, verify-gate, i18n CLI, cli, export-agents & kilo)
         shell: pwsh
-        run: node --test tests/sdlc-guardrails.test.mjs tests/verify-gate.test.mjs tests/i18n-cli.test.mjs tests/cli.test.mjs tests/export-agents.test.mjs
+        run: node --test tests
 
       - name: Run Python MCP & rule-drift unit tests
         shell: pwsh
