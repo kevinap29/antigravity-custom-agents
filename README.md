@@ -15,6 +15,22 @@ Ready-to-use collection of **11 Custom Agents** (7 Core + 4 optional Stack Add-o
 
 ---
 
+## Kilo Code (Project-Local)
+
+Run the separate Node.js installer from this bundle repository. Set `--project` to your target project's root; without it, the current directory is used and printed before writing. No global Kilo/Gemini config, provider, MCP, scanner, or credentials are installed.
+
+```bash
+node scripts/kilo-cli.mjs install --project=/path/to/project --lite
+node scripts/kilo-cli.mjs install --project=/path/to/project --stacks=dotnet,db
+node scripts/kilo-cli.mjs update --project=/path/to/project
+node scripts/kilo-cli.mjs verify --project=/path/to/project
+node scripts/kilo-cli.mjs uninstall --project=/path/to/project
+```
+
+Lite installs 7 core agents; `--stacks` accepts `dotnet`, `webforms`, `frontend-mobile`, and `db`. Start a **new Kilo session** in the target project and select `team-lead` or `pr-fixer` as the primary agent. Project-local `.kilo/agent/`, `.kilo/skills/`, `.kilo/rules/`, and `.kilo/plugin/` carry the bundle. Existing root `AGENTS.md`, `kilo.json`, and unrelated `.kilo/` files remain untouched; an old `AGENTS.md` containing all roles must be refactored separately because Kilo may still load it. `verify` checks files and ownership, **not** runtime guardrail enforcement. Runtime smoke tested with Kilo CLI **7.8.27** on Windows using `KILO_RUNTIME_SMOKE=1 node --test tests/kilo-runtime.test.mjs`; CI skips this opt-in test without authenticated Kilo. The bash guardrail only covers Kilo bash tool calls through the installed plugin, not external shells, third-party tools, or commands run outside Kilo. Validate the plugin in your Kilo version before relying on it.
+
+---
+
 ## ⚡ 30-Second Quickstart
 
 New here? Start with **Lite Core** (zero Python/Qdrant/external tools needed) or run the interactive installer to pick Stack Packs and optional add-ons:
@@ -95,7 +111,7 @@ antigravity-custom-agents/
 │   └── qa-auditor.md           # Core Subagent: Code quality, build, security & parity auditor
 ├── plugins/                    # 2 independent Antigravity plugins
 │   ├── antigravity-sdlc/       # Modular SDLC bundle (skills, rules, PreToolUse guardrails)
-│   │   ├── plugin.json         # Plugin metadata (v2.2.2)
+│   │   ├── plugin.json         # Plugin metadata (v2.3.0)
 │   │   ├── hooks.json          # PreToolUse guardrail hook config (auto-resolved on install)
 │   │   ├── hooks/
 │   │   │   ├── sdlc-guardrails.mjs # Guardrail entrypoint (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
@@ -174,7 +190,7 @@ antigravity-custom-agents/
 
 ### Included Plugins (2 Modular Plugins)
 
-1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.2.2):**
+1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.3.0):**
    - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Legacy .NET Framework 4.x / ASP.NET WebForms patterns & static verification (non-SDK `.csproj`, `.designer.cs` sync, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: SvelteKit (Svelte 4 vs Svelte 5 runes) and .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, Windows target builds).

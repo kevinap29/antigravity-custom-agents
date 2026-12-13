@@ -15,6 +15,22 @@ Koleksi siap pakai berisi **11 Custom Agents** (7 Core + 4 Stack Add-on packs op
 
 ---
 
+## Kilo Code (Per Proyek)
+
+Jalankan installer Node.js terpisah dari direktori bundle ini. Isi `--project` dengan root proyek tujuan; bila tidak diisi, direktori kerja saat ini akan ditampilkan sebelum ditulis. Tidak ada instalasi konfigurasi global Kilo/Gemini, provider, MCP, scanner, atau kredensial.
+
+```bash
+node scripts/kilo-cli.mjs install --project=/path/to/project --lite
+node scripts/kilo-cli.mjs install --project=/path/to/project --stacks=dotnet,db
+node scripts/kilo-cli.mjs update --project=/path/to/project
+node scripts/kilo-cli.mjs verify --project=/path/to/project
+node scripts/kilo-cli.mjs uninstall --project=/path/to/project
+```
+
+Lite memasang 7 agent inti; `--stacks` menerima `dotnet`, `webforms`, `frontend-mobile`, dan `db`. Buka **sesi Kilo baru** pada proyek tujuan dan pilih `team-lead` atau `pr-fixer` sebagai agent utama. Bundle berada di `.kilo/agent/`, `.kilo/skills/`, `.kilo/rules/`, dan `.kilo/plugin/`. Root `AGENTS.md`, `kilo.json`, dan file `.kilo/` milik pengguna tetap utuh; `AGENTS.md` lama yang berisi semua role harus direfaktor secara terpisah karena Kilo mungkin tetap memuatnya. `verify` memeriksa file dan kepemilikan, **bukan** penegakan guardrail di runtime. Smoke test runtime lulus di Kilo CLI **7.8.27** pada Windows lewat `KILO_RUNTIME_SMOKE=1 node --test tests/kilo-runtime.test.mjs`; CI melewati tes opt-in ini tanpa Kilo terautentikasi. Guardrail bash hanya mencakup pemanggilan tool bash Kilo melalui plugin, bukan shell eksternal, tool pihak ketiga, atau perintah di luar Kilo. Validasi plugin di versi Kilo Anda sebelum mengandalkannya.
+
+---
+
 ## ⚡ Quickstart 30 Detik
 
 Baru pertama kali coba? Mulai dengan **Core Lite** (tanpa perlu Python/Qdrant/tool tambahan) atau jalankan installer interaktif untuk memilih Stack Packs & add-on opsional:
@@ -95,7 +111,7 @@ antigravity-custom-agents/
 │   └── qa-auditor.md           # Core Subagent: Auditor kualitas kode, build, security & parity
 ├── plugins/                    # 2 plugin Antigravity independen
 │   ├── antigravity-sdlc/       # Bundle SDLC modular (skills, rules, PreToolUse guardrails)
-│   │   ├── plugin.json         # Metadata plugin (v2.2.2)
+│   │   ├── plugin.json         # Metadata plugin (v2.3.0)
 │   │   ├── hooks.json          # Konfigurasi hook PreToolUse (path di-resolve saat install)
 │   │   ├── hooks/
 │   │   │   ├── sdlc-guardrails.mjs # Entrypoint guardrail (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
@@ -174,7 +190,7 @@ antigravity-custom-agents/
 
 ### Daftar Plugin (2 Plugin Modular)
 
-1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.2.2):**
+1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.3.0):**
    - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Pola implementasi & verifikasi statis proyek legacy .NET Framework 4.x / ASP.NET WebForms (`.csproj` non-SDK, sinkronisasi `.designer.cs`, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: Panduan implementasi SvelteKit (Svelte 4 vs Svelte 5 runes) dan .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, target build).

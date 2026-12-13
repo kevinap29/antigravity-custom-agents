@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-13
+
+### Added
+- Native Kilo Code export target (`--target=kilo` and included in `--target=all`, with `--lite` and `--stacks` support) in `scripts/export-agents.mjs`, generating project-local `.kilo/agent/`, `.kilo/rules/`, `.kilo/skills/`, `.kilo/scripts/`, and `.kilo/plugin/sdlc-guardrails.js`.
+- Project-local Kilo bundle lifecycle CLI (`scripts/kilo-cli.mjs`) supporting `install`, `update`, `verify`, and `uninstall` with SHA-256 ownership tracking (`.kilo/bundle-manifest.json`), conflict/symlink protection, and atomic rollback.
+- Native Kilo `tool.execute.before` bash guardrail plugin (`scripts/kilo-guardrail-plugin.js`) reusing `evaluateCommandLine` with fail-closed validation.
+- Automated tests (`tests/kilo-cli.test.mjs`, `tests/kilo-guardrail.test.mjs`, opt-in `tests/kilo-runtime.test.mjs`, and Kilo export assertions in `tests/export-agents.test.mjs`) plus bilingual Kilo Code setup documentation in `README.md` and `README.id.md`.
+
+### Changed
+- Upgraded GitHub Actions verification workflow (`.github/workflows/verify.yml`) from Node.js 20 (EOL) to Node.js 24 LTS, added syntax checks for `scripts/kilo-cli.mjs` and `scripts/kilo-guardrail-plugin.js`, and switched Node test invocation to cross-shell `node --test tests`.
+
 ## [2.2.2] - 2026-12-10
 
 ### Fixed
