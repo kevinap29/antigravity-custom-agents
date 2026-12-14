@@ -34,7 +34,7 @@ node --check plugins/antigravity-sdlc/hooks/sdlc-guardrails.mjs
 node --check plugins/antigravity-sdlc/scripts/verify-gate.mjs
 
 # Unit & E2E tests (cross-shell Node + Python without __pycache__)
-node --test tests
+node --test "tests/*.test.mjs"
 python -B -m unittest discover -s tests -p "test_*.py" -v
 
 # Clean local __pycache__ and dated Graphify snapshots (preserves active GRAPH_REPORT.md)

@@ -54,7 +54,7 @@ jobs:
 
       - name: Run Node.js unit tests (guardrails, verify-gate, i18n CLI, cli, export-agents & kilo)
         run: |
-          node --test tests
+          node --test "tests/*.test.mjs"
 
       - name: Run Python MCP & rule-drift unit tests
         run: |
@@ -200,7 +200,7 @@ jobs:
 
       - name: Run Node.js unit tests (guardrails, verify-gate, i18n CLI, cli, export-agents & kilo)
         shell: pwsh
-        run: node --test tests
+        run: node --test "tests/*.test.mjs"
 
       - name: Run Python MCP & rule-drift unit tests
         shell: pwsh
