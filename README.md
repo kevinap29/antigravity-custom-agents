@@ -72,7 +72,7 @@ chmod +x install.sh && ./install.sh
 
 ---
 
-## ✨ Key Features (v2.2 Modular Plugin Bundle)
+## ✨ Key Features (v2.4 Modular Plugin Bundle)
 
 - **11 Structured Custom Agents (7 Core + 4 Stack Packs):** 2 Main Agents (`team-lead` & `pr-fixer`), 5 Core Subagents (including read-only `code-explorer` on `flash` and convention-driven generalist `fullstack-engineer`), plus 4 optional Stack Add-on Specialists (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`).
 - **Modular `antigravity-sdlc` Plugin (`plugins/antigravity-sdlc/`):**
@@ -87,7 +87,7 @@ chmod +x install.sh && ./install.sh
   - **Progressive Model Escalation:** If `qa-auditor` emits `[CRITICAL][ESCALATE_MODEL]` or a `flash` subagent fails on iteration 2+, Team Lead spawns a new subagent with a higher model tier (`flash` → `inherit` → `pro`).
 - **Deterministic Quality & Security Gate (`plugins/antigravity-sdlc/scripts/verify-gate.mjs` + `verify-gate.ps1` wrapper):** Cross-platform Node.js single-source-of-truth gate auto-detecting `.NET` (Core/6–11, MAUI Blazor + unit tests, Legacy `.NET Framework` via `MSBuild`), `Node/SvelteKit` (monorepo-aware `npm run check`/`build`/`test` with Vitest detection), `Python` (`pytest`), plus static security scanners (`gitleaks`, `trivy`, and `semgrep` on Unix/macOS). Bundled inside `antigravity-sdlc` for sandboxed QA agents and mirrored to `~/.gemini/scripts/` by the installer for CLI convenience.
 - **Optional Central Memory MCP (`mcp/central_memory_mcp.py` + Qdrant):** Cross-session semantic memory (`BAAI/bge-small-en-v1.5` local CPU embeddings via `fastembed` + 3 Qdrant modes: Local Embedded / Localhost Server / Remote VPS, structural `blueprint_fingerprint` staleness check with `git_tree_hash` fallback), plus an optional auto-reconnecting SSH tunnel for restricted/office networks.
-- **Optional Graphify & Code-Navigation MCPs (`team-lead`, `code-explorer`, `qa-auditor`, `pr-fixer`, `dotnet-backend`, `frontend-mobile`):** Zero-overhead intra-repo structural map for `Lane 3 (Full SDLC)` tasks. `code-explorer` reads `GRAPH_REPORT.md` / reports `Graphify: NOT_FOUND` + `MCP Fit` when missing, prompting `team-lead` to offer copy-ready setup & anti-stale commands (`pip install graphifyy`, `/graphify .`, `/graphify . --watch`, `/graphify . --update`, and `graphify hook install`), while `templates/.antigravityignore` excludes heavy raw artifacts (`graph.json`, `*.html`, `cache/`). Optional `jCodeMunch`, `tokensave`, and `Serena` MCPs auto-skip silently when absent, on repos `< 30` files, or files `< 200` lines.
+- **Optional Graphify & `agy-fast` Code-Navigation (`team-lead`, `code-explorer`, `qa-auditor`, `pr-fixer`, `fullstack-engineer`, `dotnet-backend`, `frontend-mobile`):** Zero-overhead intra-repo structural map for `Lane 3 (Full SDLC)` tasks via `Graphify` (`code-explorer` reads `GRAPH_REPORT.md` / reports `Graphify: NOT_FOUND` when missing, prompting `team-lead` to offer copy-ready setup & anti-stale commands `pip install graphifyy`, `/graphify .`, `/graphify . --watch`, `/graphify . --update`, and `graphify hook install`, while `templates/.antigravityignore` excludes heavy raw artifacts), paired with optional **`agy-fast`** plugin batching (`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks` with `<= 8.8 KB` inline cap, **Silent Skip** when absent, and auto-synced `AGENTS.local.md` SDLC guardrail bridge via `install`/`update`).
 - **Modular Installer (Core + 3 Add-ons + OS/Env Preflight Check):** Auto-detects OS & installed tools (e.g., automatically skips `semgrep` on Windows, checks `node` for guardrails), auto-migrates legacy `config/skills/` bundle folders, and persists Add-on selections in `~/.gemini/.addons.json` for `update` & `verify`.
 - **Token-Efficient English Prompts + Slim Personal Profile (`GEMINI.md`):** All `agents/*.md`, `plugins/antigravity-sdlc/skills/*/SKILL.md`, and `ENGINEERING_RULES.md` are written in concise bullet-style English, while `GEMINI.md` stays lightweight (only your Tech Stack, Response Language `-ResponseLanguage`/`--response-language`, and Tone).
 
@@ -111,7 +111,7 @@ antigravity-custom-agents/
 │   └── qa-auditor.md           # Core Subagent: Code quality, build, security & parity auditor
 ├── plugins/                    # 2 independent Antigravity plugins
 │   ├── antigravity-sdlc/       # Modular SDLC bundle (skills, rules, PreToolUse guardrails)
-│   │   ├── plugin.json         # Plugin metadata (v2.3.0)
+│   │   ├── plugin.json         # Plugin metadata (v2.4.0)
 │   │   ├── hooks.json          # PreToolUse guardrail hook config (auto-resolved on install)
 │   │   ├── hooks/
 │   │   │   ├── sdlc-guardrails.mjs # Guardrail entrypoint (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
@@ -119,7 +119,7 @@ antigravity-custom-agents/
 │   │   ├── rules/
 │   │   │   ├── ENGINEERING_RULES.md # Static global engineering guardrails (auto-updated)
 │   │   │   ├── RATIO_PROFILES.md    # On-demand delegation ratio profiles & Pushback Gate
-│   │   │   ├── TEAM_LEAD_OPTIONAL_GATES.md # On-demand Graphify, MCP Fit, Preset, Stack-Pack & Memory gates
+│   │   │   ├── TEAM_LEAD_OPTIONAL_GATES.md # On-demand Graphify, Preset, Stack-Pack & Memory gates
 │   │   │   └── UI_STANDARDS.md      # Single Source of Truth for Pragmatic KISS dropdowns, UX & DOM safety
 │   │   ├── scripts/
 │   │   │   ├── verify-gate.mjs # Cross-platform deterministic build/test + security gate
@@ -134,9 +134,11 @@ antigravity-custom-agents/
 │       ├── plugin.json         # RTK plugin metadata
 │       ├── hooks.json          # PreToolUse hook (rtk hook antigravity)
 │       └── rules/AGENTS.md     # RTK usage & output recovery rules
-├── scripts/                    # Unified CLI, i18n SSOT, Cross-IDE Exporter & SSH Tunnel
-│   ├── cli.mjs                 # Unified Node.js lifecycle CLI (--lite, --stacks, --add-stacks)
-│   ├── export-agents.mjs       # Cross-IDE exporter (Claude Code, Cursor, Codex AGENTS.md)
+├── scripts/                    # Unified CLI, i18n SSOT, Cross-IDE/Kilo Exporter & SSH Tunnel
+│   ├── cli.mjs                 # Unified Node.js lifecycle CLI (--lite, --stacks, --add-stacks, agy-fast sync)
+│   ├── export-agents.mjs       # Cross-IDE exporter (Claude Code, Cursor, Codex AGENTS.md, Kilo Code)
+│   ├── kilo-cli.mjs            # Project-local Kilo Code bundle installer/verifier/uninstaller
+│   ├── kilo-guardrail-plugin.js# Native Kilo tool.execute.before bash guardrail plugin
 │   ├── i18n.catalog.json       # Canonical EN/ID message catalog (Single Source of Truth)
 │   ├── i18n.ps1                # PowerShell i18n loader & resolver
 │   ├── i18n.sh                 # Bash 3.2+ i18n loader & resolver
@@ -146,8 +148,11 @@ antigravity-custom-agents/
 │   ├── sdlc-guardrails.test.mjs # Guardrail hook, preset & fail-closed regression tests
 │   ├── verify-gate.test.mjs     # Monorepo, extra stacks, custom commands & plan-hygiene tests
 │   ├── i18n-cli.test.mjs        # CLI i18n catalog EN/ID parity & headless E2E tests
-│   ├── cli.test.mjs             # Unified CLI --lite / --stacks / --add-stacks E2E tests
-│   ├── export-agents.test.mjs   # Cross-IDE exporter unit & CLI tests
+│   ├── cli.test.mjs             # Unified CLI --lite / --stacks / --add-stacks & agy-fast bridge tests
+│   ├── export-agents.test.mjs   # Cross-IDE & Kilo exporter unit/CLI tests
+│   ├── kilo-cli.test.mjs        # Project-local Kilo CLI lifecycle & rollback tests
+│   ├── kilo-guardrail.test.mjs  # Kilo bash guardrail regression tests
+│   ├── kilo-runtime.test.mjs    # Opt-in Kilo CLI runtime smoke test (KILO_RUNTIME_SMOKE=1)
 │   └── test_central_memory_mcp.py # Central Memory MCP + rule/agent consistency tests
 ├── mcp/                        # Central Memory MCP Server (Optional)
 │   ├── central_memory_mcp.py   # Qdrant + fastembed MCP (structural blueprint staleness check)
@@ -159,9 +164,13 @@ antigravity-custom-agents/
 │   ├── .antigravityignore      # Token-saving ignore rules (bin/, obj/, node_modules/, etc.)
 │   ├── .gitignore              # Starter .gitignore (.gemini/plans/, graphify-out/, build dirs)
 │   ├── AGENTS.md               # Project conventions & build/test template
-│   └── GEMINI.md               # Slim Personal Developer Profile template (installed to ~/.gemini/)
+│   ├── GEMINI.md               # Slim Personal Developer Profile template (installed to ~/.gemini/)
+│   └── agy-fast.AGENTS.local.md# Managed SDLC guardrail bridge for optional agy-fast plugin
+├── bundle.manifest.json        # SSOT bundle manifest (v2.4.0 agents, stack packs, plugin files)
+├── AGENTS.md                   # Repo engineering conventions & verification commands (<= 4 KB)
+├── CHANGELOG.md                # Release history (Keep a Changelog)
 ├── CHEATSHEET.md / .id.md      # Real-world prompt examples (English & Bahasa Indonesia)
-├── mcp_config.example.json     # Example MCP config (context7, central_memory, jcodemunch, tokensave, serena)
+├── mcp_config.example.json     # Example MCP config (context7, central_memory, central_memory_local)
 ├── install.ps1                 # Modular Windows Installer (Core + Add-ons + Env Check)
 ├── install.sh                  # Modular Linux / macOS Installer (Core + Add-ons + Env Check)
 ├── verify.ps1 / verify.sh      # Health-check for installed Core & Add-ons
@@ -190,7 +199,7 @@ antigravity-custom-agents/
 
 ### Included Plugins (2 Modular Plugins)
 
-1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.3.0):**
+1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.4.0):**
    - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Legacy .NET Framework 4.x / ASP.NET WebForms patterns & static verification (non-SDK `.csproj`, `.designer.cs` sync, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: SvelteKit (Svelte 4 vs Svelte 5 runes) and .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, Windows target builds).
@@ -362,6 +371,7 @@ bash uninstall.sh
 - **Team Project Templates (`templates/`):**
   - Copy `templates/.antigravityignore` to your project root as `.antigravityignore` to keep build folders (`bin/`, `obj/`, `node_modules/`, `.svelte-kit/`, `*.db-wal`, etc.) out of context.
   - Copy `templates/AGENTS.md` to your project root as `AGENTS.md` and fill in your stack and build/test commands.
+  - `templates/agy-fast.AGENTS.local.md`: Managed SDLC guardrail bridge auto-synced to `~/.gemini/config/plugins/agy-fast/rules/AGENTS.local.md` by `install`/`update` whenever the optional `agy-fast` plugin is detected (Silent Skip when absent; custom user files without the managed marker are never overwritten or deleted).
 - **Per-Repo Guardrail Presets, Custom Verify Commands & Opt-Out (Third-Party / Client Repos):** By default, strict DB-first and searchable-dropdown rules apply everywhere. For third-party repos that intentionally use EF Core migrations, specific DB CLIs, native `<select>` elements, or custom build/test stacks, add `.antigravity-sdlc.json` at the repo root (or an inline `<!-- antigravity-sdlc: allowEfMigrations=true, dropdownPolicy=off -->` marker in `AGENTS.md`):
   ```json
   {
@@ -376,15 +386,15 @@ bash uninstall.sh
 - **Lite Install, Stack Packs & Cross-IDE Export (`scripts/cli.mjs`, `scripts/export-agents.mjs`):**
   - **Lite Mode (`-Lite` / `--lite`):** Installs Core stack-neutral agents (`team-lead`, `pr-fixer`, `code-explorer`, `devops-release`, `ui-prototyper`, `qa-auditor`, `fullstack-engineer`), `plugins/antigravity-sdlc/` (including all 5 Core `skills/*/SKILL.md` — `dotnet-webforms-patterns`, `frontend-mobile-patterns`, `portainer-harbor-deploy`, `dotnet-cqrs-patterns`, `db-sql-patterns`), and `templates/GEMINI.md` without RTK, Central Memory, or security scanners.
   - **Optional Stack Add-ons (`-Stacks` / `--stacks=all|none|dotnet,webforms,frontend-mobile,db` & `-AddStacks` / `--add-stacks=`):** Toggle specialist agents (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`) per machine while keeping `fullstack-engineer` + Core `SKILL.md` guardrails available in-session.
-  - **Cross-IDE Exporter:** Run `node scripts/export-agents.mjs --target=claude|cursor|codex|all --out=<dir>` to compile `agents/*.md` + `ENGINEERING_RULES.md` into `.claude/agents/*.md`, `.cursor/rules/*.mdc`, or a unified `AGENTS.md`.
+  - **Cross-IDE Exporter:** Run `node scripts/export-agents.mjs --target=claude|cursor|codex|kilo|all --out=<dir>` to compile `agents/*.md` + `ENGINEERING_RULES.md` into `.claude/agents/*.md`, `.cursor/rules/*.mdc`, unified `AGENTS.md`, or project-local `.kilo/`.
   - **Plan Hygiene (`templates/.gitignore`):** Copy `templates/.gitignore` to ignore `.gemini/plans/` and `graphify-out/` by default; `verify-gate.mjs` emits a non-failing `[WARN]` when active `.gemini/plans/*.md` exceeds 10 files.
-- **MCP Config (`mcp_config.example.json`):** Reference entries for `context7`, `fetch`, `sqlite`, `central_memory`, `central_memory_local`, plus optional code-navigation MCPs (`jcodemunch`, `tokensave`, `serena`) to merge into `~/.gemini/antigravity/mcp_config.json`.
+- **MCP Config (`mcp_config.example.json`):** Reference entries for `context7`, `central_memory`, and `central_memory_local` to merge into `~/.gemini/antigravity/mcp_config.json` *(optional `agy-fast` is installed as a native Antigravity plugin rather than duplicated in `mcp_config.json`)*.
 
 ### Optional UI, Docs & Browser Verification MCPs / Skills (Silent Skip When Absent)
 
 | Tool / Skill | Assigned Agents | Best For | Trigger Policy |
 | :--- | :--- | :--- | :--- |
-| **`context7` / `context7_context7`** | `dotnet-backend`, `frontend-mobile`, `devops-release` | Live official docs lookup & checking deprecated base images, GitHub Actions, `.NET`/EF Core/MAUI, or infra packages | Opt-in via `resolve-library-id` + `query-docs`; Silent Skip if absent. |
+| **`context7` / `context7_context7`** | `dotnet-backend`, `frontend-mobile`, `fullstack-engineer`, `devops-release` | Live official docs lookup & checking deprecated base images, GitHub Actions, `.NET`/EF Core/MAUI, or infra packages | Opt-in via `resolve-library-id` + `query-docs`; Silent Skip if absent. |
 | **`svelte` MCP** | `frontend-mobile`, `qa-auditor` | Svelte 5 / SvelteKit docs (`list-sections`, `get-documentation`) and `svelte-autofixer` rune/template checks | Active when `.svelte` files are touched; Silent Skip if absent. |
 | **`mobbin` / `mobbin_mobbin`** | `ui-prototyper`, `frontend-mobile` | Real-app UI screen/flow inspiration and redesign references (`best-practices` + `search` skills) | Opt-in only when UI inspiration or redesign is requested; Silent Skip otherwise. |
 | **`modern-web-guidance` skill** | `ui-prototyper`, `frontend-mobile` | Modern HTML/CSS/DOM patterns (dialogs/popovers, custom selects, tables, dark mode, forms, accessibility) | Run before complex HTML/CSS/DOM UI work; Silent Skip if offline/unavailable. |
@@ -392,16 +402,47 @@ bash uninstall.sh
 
 ### Optional Code-Navigation MCP Matrix (100% Optional, Zero Forced Setup)
 
-All code-navigation MCPs use **Silent Skip** when absent from `<mcp_servers>`, on small repos (`< 30` source files), or small target files (`< 200` lines), where `rg` + targeted `read_file` is faster:
+All code-navigation tools use **Silent Skip** when absent from `<mcp_servers>`, falling back cleanly to `rg` + targeted `read_file`:
 
-| Tool | Assigned Agents | Best For | Stack Notes & Mandatory `rg` Fallback |
+| Tool | Assigned Agents | Best For | Policy, Isolation & Mandatory `rg` Fallback |
 | :--- | :--- | :--- | :--- |
 | **`Graphify`** | `code-explorer`, `qa-auditor` *(summary via `team-lead`)* | Repo-wide architecture & god-nodes (`Lane 3`) | Keep fresh via `graphify hook install` (`post-commit`), `/graphify . --watch`, or `/graphify . --update`. Excluded raw artifacts live in `.antigravityignore`. |
-| **`jCodeMunch`** | `code-explorer`, `pr-fixer` | Surgical AST symbol slicing (`>= 200`-line files) | Skipped automatically on repos `< 30` files or files `< 200` lines; `rg` fallback for partial-AST files. |
-| **`tokensave`** | `qa-auditor`, `pr-fixer` | Diff/caller impact & sibling/boundary sweeps | Skipped automatically on repos `< 30` files; `rg` fallback for implicit edges. |
-| **`Serena`** | `dotnet-backend`, `frontend-mobile` *(opt-in)* | Large `.NET 6–11` C# refactors | Prefer a **`.slnf` backend filter** over full MAUI `.sln`; skipped on `< 30` file repos, `webforms-legacy`, `db-engineer`, `ui-prototyper`, and `devops-release`. |
+| **`agy-fast`** *(Antigravity Plugin)* | **Read-only:** `code-explorer`, `qa-auditor` • **Full opt-in:** `pr-fixer`, `fullstack-engineer`, `dotnet-backend`, `frontend-mobile` | Local MCP batching (`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks`) with `<= 8.8 KB` inline cap + `SessionStart` snapshot | **Coexists with `rtk`:** `agy-fast` batches MCP search/outline/edit/check calls while `rtk` compresses built-in `run_command` output. `code-explorer` & `qa-auditor` are explicitly **FORBIDDEN** from calling `apply_edits` or `run_checks` (verification runs via `run_command`). `db-engineer` & `webforms-legacy` remain excluded (no `inheritMcp: true`). |
 
-> **Mandatory Blind-Spot Fallback:** Every agent always falls back to `rg` + `read_file` for **CQRS `IMediator.Send(...)`**, **DI interface bindings**, **legacy WebForms** (`.aspx` ↔ `.aspx.cs` / `.designer.cs`), and **.NET MAUI Hybrid Blazor** `.razor` markup / `@code { ... }` / `@bind` / `EventCallback` (while `.cs` / `.razor.cs` / Services can still use symbol navigation).
+#### Optional `agy-fast` Setup & Guardrail Bridge Auto-Sync
+
+- **Windows (PowerShell):**
+  ```powershell
+  # 1. Install agy-fast plugin (if not installed yet)
+  irm https://raw.githubusercontent.com/INK-Q/agy-fast/main/install.ps1 | iex
+
+  # 2. Sync antigravity-custom-agents (auto-deploys templates/agy-fast.AGENTS.local.md -> ~/.gemini/config/plugins/agy-fast/rules/AGENTS.local.md)
+  powershell -ExecutionPolicy Bypass -File .\update.ps1
+  powershell -ExecutionPolicy Bypass -File .\verify.ps1
+
+  # 3. Verify agy-fast health
+  node "$env:USERPROFILE\.gemini\config\plugins\agy-fast\scripts\install.mjs" doctor
+  ```
+- **Linux / macOS (Bash):**
+  ```bash
+  # 1. Install agy-fast plugin following the official INK-Q/agy-fast instructions (if not installed yet)
+
+  # 2. Sync antigravity-custom-agents (auto-deploys AGENTS.local.md into agy-fast/rules/)
+  bash update.sh
+  bash verify.sh
+
+  # 3. Verify agy-fast health
+  node "$HOME/.gemini/config/plugins/agy-fast/scripts/install.mjs" doctor
+  ```
+  *(Manual fallback if you installed `agy-fast` after running `update`: copy `templates/agy-fast.AGENTS.local.md` to `~/.gemini/config/plugins/agy-fast/rules/AGENTS.local.md`, then restart Antigravity or open a new chat session.)*
+
+> **Security Boundary (`agy-fast` vs `PreToolUse` Hook):** `antigravity-sdlc`'s `PreToolUse` hook (`hooks.json`) deterministically intercepts built-in `run_command` calls only. Shell commands executed inside `agy-fast` (`run_checks`, `apply_edits(verify)`) run inside the external MCP server outside `commandExecutionPolicy: sandbox` and `sdlc-guardrails.mjs`. Therefore `AGENTS.local.md` is a **soft prompt guardrail** (not a deterministic shell blocker). For strict deterministic shell enforcement, restrict exposed tools via `AGY_FAST_TOOLS` (runtime env) or `--tools` in `~/.gemini/config/plugins/agy-fast/mcp_config.json`:
+> - **Strict Shell Sandbox (recommended max security):** `AGY_FAST_TOOLS=batch_search,quick_outline,read_slices,apply_edits` *(disables `run_checks` so 100% of shell execution stays behind `run_command` + `sdlc-guardrails.mjs` + `rtk`)*
+> - **Native Inline Diff:** `AGY_FAST_TOOLS=batch_search,quick_outline,read_slices,run_checks` *(keeps Antigravity's built-in `edit_file`)*
+> - **Read-Only Ultra-Strict:** `AGY_FAST_TOOLS=batch_search,quick_outline,read_slices` *(or built-in profile `node "$HOME/.gemini/config/plugins/agy-fast/scripts/install.mjs" config --profile readonly` — batched search/outline/slice only; all edits & shell run via built-in tools)*
+> - **Windows Tip:** `agy-fast doctor` validates `mcp_config.json` directly (ignoring shell `AGY_FAST_TOOLS`). To lock custom 4 tools cleanly across restarts and `doctor`, add `"--tools", "batch_search,quick_outline,read_slices,apply_edits"` (and remove `"run_checks"` from `"tools"`) in `agy-fast/mcp_config.json` using **UTF-8 without BOM** (e.g., via `node`, not Windows PowerShell 5.1 `Set-Content -Encoding UTF8`), then fully restart Antigravity.
+
+> **Mandatory Blind-Spot Fallback:** Every agent always falls back to `rg` + `read_file` for **CQRS `IMediator.Send(...)`**, **DI interface bindings**, **legacy WebForms** (`.aspx` / `.ascx` ↔ `.aspx.cs` / `.designer.cs`), **`.svelte`** runes/templates, **`.sql`**, and **.NET MAUI Hybrid Blazor** `.razor` markup / `@code { ... }` / `@bind` / `EventCallback` (while `.ts` / `.cs` / `.razor.cs` / Services can use `agy-fast` batching).
 
 ---
 

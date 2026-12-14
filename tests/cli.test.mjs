@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  AGY_FAST_BRIDGE_MARKER,
   ALL_AGENTS,
   ALL_STACKS,
   CORE_AGENTS,
@@ -25,10 +26,17 @@ const CLI_PATH = path.join(REPO_ROOT, "scripts", "cli.mjs");
 
 function withTempHome(fn) {
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), "ag-cli-test-"));
+  const cleanup = () => fs.rmSync(tmpHome, { recursive: true, force: true });
   try {
-    return fn(tmpHome);
-  } finally {
-    fs.rmSync(tmpHome, { recursive: true, force: true });
+    const result = fn(tmpHome);
+    if (result && typeof result.then === "function") {
+      return result.finally(cleanup);
+    }
+    cleanup();
+    return result;
+  } catch (err) {
+    cleanup();
+    throw err;
   }
 }
 
@@ -589,5 +597,190 @@ test("cli.mjs clean-cache removes __pycache__, *.pyc, and dated graphify-out sna
     assert.equal(fs.existsSync(activeCacheDir), false);
     assert.ok(fs.existsSync(reportFile), "GRAPH_REPORT.md must still be preserved");
     assert.ok(fs.existsSync(graphJsonFile), "graph.json must still be preserved");
+  });
+});
+
+test("cli.mjs agy-fast guardrail bridge: Silent Skip when agy-fast plugin is absent", async () => {
+  await withTempHome(async (tmpHome) => {
+    const geminiDir = path.join(tmpHome, ".gemini");
+    const agyFastDir = path.join(geminiDir, "config", "plugins", "agy-fast");
+    const out = [];
+    const err = [];
+
+    const resInstall = await runCli(
+      ["install", "--lite", "--non-interactive", "--gemini-mode=overwrite"],
+      {
+        env: { ...process.env, ANTIGRAVITY_HOME: tmpHome },
+        stdout: (l) => out.push(l),
+        stderr: (l) => err.push(l),
+        isInteractive: false,
+      }
+    );
+    assert.equal(resInstall.exitCode, 0, err.join("\n"));
+    assert.equal(
+      fs.existsSync(agyFastDir),
+      false,
+      "install must NOT create config/plugins/agy-fast when agy-fast plugin is absent"
+    );
+
+    const verifyOut = [];
+    const resVerify = await runCli(["verify"], {
+      env: { ...process.env, ANTIGRAVITY_HOME: tmpHome },
+      stdout: (l) => verifyOut.push(l),
+      stderr: (l) => err.push(l),
+      isInteractive: false,
+    });
+    assert.equal(resVerify.exitCode, 0, err.join("\n"));
+    assert.equal(resVerify.failCount, 0);
+    assert.equal(resVerify.warnCount, 0);
+    assert.equal(verifyOut.some((l) => l.includes("agy-fast")), false);
+  });
+});
+
+test("cli.mjs agy-fast guardrail bridge: managed sync on install/update, verify OK, and safe uninstall", async () => {
+  await withTempHome(async (tmpHome) => {
+    const geminiDir = path.join(tmpHome, ".gemini");
+    const agyFastRulesDir = path.join(geminiDir, "config", "plugins", "agy-fast", "rules");
+    const thirdPartyAgentsMd = path.join(agyFastRulesDir, "AGENTS.md");
+    const localBridgePath = path.join(agyFastRulesDir, "AGENTS.local.md");
+    const templateContent = fs.readFileSync(
+      path.join(REPO_ROOT, "templates", "agy-fast.AGENTS.local.md"),
+      "utf8"
+    );
+
+    fs.mkdirSync(agyFastRulesDir, { recursive: true });
+    fs.writeFileSync(thirdPartyAgentsMd, "# Third-party agy-fast rules\n", "utf8");
+
+    const installOut = [];
+    const err = [];
+    const resInstall = await runCli(
+      ["install", "--lite", "--non-interactive", "--gemini-mode=overwrite"],
+      {
+        env: { ...process.env, ANTIGRAVITY_HOME: tmpHome },
+        stdout: (l) => installOut.push(l),
+        stderr: (l) => err.push(l),
+        isInteractive: false,
+      }
+    );
+    assert.equal(resInstall.exitCode, 0, err.join("\n"));
+    assert.ok(fs.existsSync(localBridgePath), "AGENTS.local.md must be synced when agy-fast/rules exists");
+    assert.equal(fs.readFileSync(localBridgePath, "utf8"), templateContent);
+    assert.ok(installOut.some((l) => l.includes("Synced agy-fast SDLC guardrail bridge")));
+
+    // Simulate outdated managed file (retaining managed marker); update must refresh it
+    fs.writeFileSync(localBridgePath, `${AGY_FAST_BRIDGE_MARKER}\n# Stale version\n`, "utf8");
+    const updateOut = [];
+    const resUpdate = await runCli(
+      ["update", "--skip-git-pull", "--non-interactive"],
+      {
+        env: { ...process.env, ANTIGRAVITY_HOME: tmpHome },
+        stdout: (l) => updateOut.push(l),
+        stderr: (l) => err.push(l),
+        isInteractive: false,
+      }
+    );
+    assert.equal(resUpdate.exitCode, 0, err.join("\n"));
+    assert.equal(resUpdate.failCount, 0);
+    assert.equal(resUpdate.warnCount, 0);
+    assert.equal(fs.readFileSync(localBridgePath, "utf8"), templateContent);
+    assert.ok(updateOut.some((l) => l.includes("agy-fast SDLC guardrail bridge active")));
+
+    // Uninstall removes only managed AGENTS.local.md and preserves third-party agy-fast dir/files
+    const uninstallOut = [];
+    const resUninstall = await runCli(["uninstall"], {
+      env: { ...process.env, ANTIGRAVITY_HOME: tmpHome },
+      stdout: (l) => uninstallOut.push(l),
+      stderr: (l) => err.push(l),
+      isInteractive: false,
+    });
+    assert.equal(resUninstall.exitCode, 0, err.join("\n"));
+    assert.equal(fs.existsSync(localBridgePath), false, "Managed AGENTS.local.md must be removed on uninstall");
+    assert.ok(fs.existsSync(agyFastRulesDir), "Third-party agy-fast/rules dir must remain intact");
+    assert.ok(fs.existsSync(thirdPartyAgentsMd), "Third-party agy-fast AGENTS.md must remain intact");
+    assert.ok(uninstallOut.some((l) => l.includes("Removed managed agy-fast guardrail bridge")));
+  });
+});
+
+test("cli.mjs agy-fast guardrail bridge: preserves custom user AGENTS.local.md without managed marker", async () => {
+  await withTempHome(async (tmpHome) => {
+    const geminiDir = path.join(tmpHome, ".gemini");
+    const agyFastRulesDir = path.join(geminiDir, "config", "plugins", "agy-fast", "rules");
+    const localBridgePath = path.join(agyFastRulesDir, "AGENTS.local.md");
+    const customUserContent = "---\ntrigger: always_on\n---\n# My custom agy-fast rules\n";
+
+    fs.mkdirSync(agyFastRulesDir, { recursive: true });
+    fs.writeFileSync(localBridgePath, customUserContent, "utf8");
+
+    const installOut = [];
+    const err = [];
+    const resInstall = await runCli(
+      ["install", "--lite", "--non-interactive", "--gemini-mode=overwrite"],
+      {
+        env: { ...process.env, ANTIGRAVITY_HOME: tmpHome },
+        stdout: (l) => installOut.push(l),
+        stderr: (l) => err.push(l),
+        isInteractive: false,
+      }
+    );
+    assert.equal(resInstall.exitCode, 0, err.join("\n"));
+    assert.equal(fs.readFileSync(localBridgePath, "utf8"), customUserContent);
+    assert.ok(installOut.some((l) => l.includes("preserved")));
+
+    const resUpdate = await runCli(["update", "--skip-git-pull", "--non-interactive"], {
+      env: { ...process.env, ANTIGRAVITY_HOME: tmpHome },
+      stdout: () => {},
+      stderr: (l) => err.push(l),
+      isInteractive: false,
+    });
+    assert.equal(resUpdate.exitCode, 0, err.join("\n"));
+    assert.equal(resUpdate.warnCount, 0);
+    assert.equal(fs.readFileSync(localBridgePath, "utf8"), customUserContent);
+
+    const resUninstall = await runCli(["uninstall"], {
+      env: { ...process.env, ANTIGRAVITY_HOME: tmpHome },
+      stdout: () => {},
+      stderr: (l) => err.push(l),
+      isInteractive: false,
+    });
+    assert.equal(resUninstall.exitCode, 0, err.join("\n"));
+    assert.ok(fs.existsSync(localBridgePath), "Custom user AGENTS.local.md must NOT be removed on uninstall");
+    assert.equal(fs.readFileSync(localBridgePath, "utf8"), customUserContent);
+  });
+});
+
+test("cli.mjs agy-fast guardrail bridge: verify emits non-failing WARN when agy-fast/rules exists without AGENTS.local.md", async () => {
+  await withTempHome(async (tmpHome) => {
+    const geminiDir = path.join(tmpHome, ".gemini");
+    const agyFastRulesDir = path.join(geminiDir, "config", "plugins", "agy-fast", "rules");
+    const err = [];
+
+    const resInstall = await runCli(
+      ["install", "--lite", "--non-interactive", "--gemini-mode=overwrite"],
+      {
+        env: { ...process.env, ANTIGRAVITY_HOME: tmpHome },
+        stdout: () => {},
+        stderr: (l) => err.push(l),
+        isInteractive: false,
+      }
+    );
+    assert.equal(resInstall.exitCode, 0, err.join("\n"));
+
+    // Simulate user installing agy-fast AFTER bundle install without running update yet
+    fs.mkdirSync(agyFastRulesDir, { recursive: true });
+
+    const verifyOut = [];
+    const resVerify = await runCli(["verify"], {
+      env: { ...process.env, ANTIGRAVITY_HOME: tmpHome },
+      stdout: (l) => verifyOut.push(l),
+      stderr: (l) => err.push(l),
+      isInteractive: false,
+    });
+    assert.equal(resVerify.exitCode, 0, err.join("\n"));
+    assert.equal(resVerify.failCount, 0);
+    assert.ok(resVerify.warnCount >= 1, `Expected warnCount >= 1, got ${resVerify.warnCount}`);
+    assert.ok(
+      verifyOut.some((l) => l.includes("[WARN]") && l.includes("AGENTS.local.md")),
+      `Expected [WARN] mentioning AGENTS.local.md, got:\n${verifyOut.join("\n")}`
+    );
   });
 });

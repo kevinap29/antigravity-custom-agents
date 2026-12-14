@@ -7,21 +7,6 @@
         "@upstash/context7-mcp@latest"
       ]
     },
-    "fetch": {
-      "command": "uvx",
-      "args": [
-        "mcp-server-fetch"
-      ]
-    },
-    "sqlite": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-sqlite",
-        "--db-path",
-        "/path/to/your/database.db"
-      ]
-    },
     "central_memory": {
       "command": "<USER_HOME>/.gemini/mcp/.venv/Scripts/python.exe",
       "args": [
@@ -44,32 +29,6 @@
         "AGENT_ROLE": "antigravity",
         "QDRANT_LOCAL_PATH": "<USER_HOME>/.gemini/memory/qdrant_local"
       }
-    },
-    "jcodemunch": {
-      "command": "uvx",
-      "args": [
-        "jcodemunch-mcp"
-      ]
-    },
-    "tokensave": {
-      "command": "<PATH_TO_TOKENSAVE_MCP>",
-      "args": [
-        "--project",
-        "<PROJECT_ROOT>"
-      ]
-    },
-    "serena": {
-      "command": "uvx",
-      "args": [
-        "--from",
-        "git+https://github.com/oraios/serena",
-        "serena",
-        "start-mcp-server",
-        "--context",
-        "ide",
-        "--project",
-        "<PROJECT_ROOT>"
-      ]
     }
   }
 }

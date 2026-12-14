@@ -693,7 +693,7 @@ class RuleConsistencyTests(unittest.TestCase):
             (REPO_ROOT / "plugins" / "antigravity-sdlc" / "plugin.json").read_text(encoding="utf-8")
         )
         plugin_version = plugin_json["version"]
-        self.assertEqual(plugin_version, "2.3.0")
+        self.assertEqual(plugin_version, "2.4.0")
 
         for name in ("README.md", "README.id.md"):
             with self.subTest(file=name):
@@ -852,7 +852,11 @@ class RuleConsistencyTests(unittest.TestCase):
 
         self.assertIn("Graphify:", text)
         self.assertIn("NOT_FOUND", text)
-        self.assertIn("MCP Fit:", text)
+        self.assertNotIn("MCP Fit:", text)
+        self.assertIn("apply_edits", text)
+        self.assertIn("run_checks", text)
+        self.assertRegex(text, r"(?i)forbidden.*apply_edits")
+        self.assertRegex(text, r"(?i)forbidden.*run_checks")
 
     def _parse_agent_tools(self, agent_name: str) -> list[str]:
         agent_path = REPO_ROOT / "agents" / agent_name
@@ -947,6 +951,10 @@ class RuleConsistencyTests(unittest.TestCase):
     def test_code_nav_thresholds_and_anti_stale_graphify_prompts(self) -> None:
         team_lead_text = (REPO_ROOT / "agents" / "team-lead.md").read_text(encoding="utf-8")
         self.assertIn("TEAM_LEAD_OPTIONAL_GATES.md", team_lead_text)
+        # team-lead thin kernel must stay free of agy-fast tool lists
+        for token in ("batch_search", "quick_outline", "read_slices", "apply_edits", "run_checks"):
+            with self.subTest(team_lead_no_agy_fast_tools=token):
+                self.assertNotIn(token, team_lead_text)
 
         optional_gates_path = (
             REPO_ROOT / "plugins" / "antigravity-sdlc" / "rules" / "TEAM_LEAD_OPTIONAL_GATES.md"
@@ -959,7 +967,6 @@ class RuleConsistencyTests(unittest.TestCase):
             "/graphify . --watch",
             "/graphify . --update",
             "graphify hook install",
-            "MCP Fit",
             "memory_search",
             "memory_store",
             "memory_forget",
@@ -967,33 +974,88 @@ class RuleConsistencyTests(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, optional_gates_text)
 
-        explorer_text = (REPO_ROOT / "agents" / "code-explorer.md").read_text(encoding="utf-8")
-        self.assertIn("< 30", explorer_text)
-        self.assertIn("< 200", explorer_text)
+        # Zero-residual sweep across agents/ and plugins/antigravity-sdlc/rules/
+        residual_pattern = re.compile(r"jcodemunch|tokensave|serena|mcp fit", re.IGNORECASE)
+        sweep_files = sorted((REPO_ROOT / "agents").glob("*.md")) + sorted(
+            (REPO_ROOT / "plugins" / "antigravity-sdlc" / "rules").glob("*.md")
+        )
+        for md_path in sweep_files:
+            with self.subTest(zero_residual=md_path.relative_to(REPO_ROOT).as_posix()):
+                content = md_path.read_text(encoding="utf-8")
+                self.assertIsNone(
+                    residual_pattern.search(content),
+                    f"Residual removed MCP / MCP Fit reference found in {md_path}",
+                )
 
-        qa_text = (REPO_ROOT / "agents" / "qa-auditor.md").read_text(encoding="utf-8")
-        self.assertIn("tokensave", qa_text)
-        self.assertIn("< 30", qa_text)
-
-        pr_fixer_text = (REPO_ROOT / "agents" / "pr-fixer.md").read_text(encoding="utf-8")
-        self.assertIn("< 30", pr_fixer_text)
-        self.assertIn(">= 200", pr_fixer_text)
-
-        for agent_name in ("dotnet-backend.md", "frontend-mobile.md"):
-            with self.subTest(agent=agent_name):
+        # Optional agy-fast integration across the 6 enabled agents
+        for agent_name in (
+            "code-explorer.md",
+            "qa-auditor.md",
+            "pr-fixer.md",
+            "fullstack-engineer.md",
+            "dotnet-backend.md",
+            "frontend-mobile.md",
+        ):
+            with self.subTest(agy_fast_agent=agent_name):
                 text = (REPO_ROOT / "agents" / agent_name).read_text(encoding="utf-8")
-                self.assertIn("< 30", text)
-                self.assertIn(".slnf", text)
+                for token in ("agy-fast", "Silent Skip", "batch_search", "quick_outline", "read_slices", "rg"):
+                    self.assertIn(token, text, f"Missing '{token}' in {agent_name}")
 
-    def test_mcp_config_example_valid_json_with_optional_code_nav_servers(self) -> None:
+        # Read-only subagent lock on code-explorer & qa-auditor
+        for ro_agent in ("code-explorer.md", "qa-auditor.md"):
+            with self.subTest(read_only_lock=ro_agent):
+                text = (REPO_ROOT / "agents" / ro_agent).read_text(encoding="utf-8")
+                self.assertRegex(text, r"(?is)forbidden[^\n]*apply_edits[^\n]*run_checks")
+        qa_text = (REPO_ROOT / "agents" / "qa-auditor.md").read_text(encoding="utf-8")
+        self.assertIn("run_command", qa_text)
+
+        # Managed agy-fast guardrail bridge template validation (LF, UTF-8 no BOM, complete guardrails)
+        bridge_path = REPO_ROOT / "templates" / "agy-fast.AGENTS.local.md"
+        self.assertTrue(bridge_path.is_file(), "templates/agy-fast.AGENTS.local.md must exist")
+        raw_bytes = bridge_path.read_bytes()
+        self.assertFalse(raw_bytes.startswith(b"\xef\xbb\xbf"), "agy-fast template must not have UTF-8 BOM")
+        self.assertNotIn(b"\r\n", raw_bytes, "templates/agy-fast.AGENTS.local.md must use LF line endings only")
+        bridge_text = raw_bytes.decode("utf-8")
+        for token in (
+            "trigger: always_on",
+            "<!-- antigravity-custom-agents: managed-agy-fast-guardrail-bridge -->",
+            "Silent Skip",
+            "DB-First Mandatory",
+            "dotnet ef migrations",
+            "git commit",
+            "git push --force",
+            "git reset --hard",
+            "git clean",
+            "git checkout .",
+            "git restore .",
+            "git branch -D",
+            "git stash clear",
+            "rm -rf",
+            "Remove-Item",
+            "code-explorer",
+            "qa-auditor",
+            "apply_edits",
+            "run_checks",
+            "team-lead",
+            "rg",
+        ):
+            with self.subTest(bridge_token=token):
+                self.assertIn(token, bridge_text)
+
+    def test_mcp_config_example_valid_json_and_pruned_servers(self) -> None:
         config_path = REPO_ROOT / "mcp_config.example.json"
         data = json.loads(config_path.read_text(encoding="utf-8"))
         servers = data.get("mcpServers", {})
-        for name in ("context7", "central_memory", "jcodemunch", "tokensave", "serena"):
+        expected_servers = ("context7", "central_memory", "central_memory_local")
+        self.assertEqual(set(servers.keys()), set(expected_servers))
+        for name in expected_servers:
             with self.subTest(server=name):
                 self.assertIn(name, servers)
                 self.assertIn("command", servers[name])
                 self.assertIsInstance(servers[name]["args"], list)
+        for removed in ("jcodemunch", "tokensave", "serena", "fetch", "sqlite"):
+            with self.subTest(removed_server=removed):
+                self.assertNotIn(removed, servers)
 
     def test_installer_verifier_and_uninstaller_agent_lists_match_repo(self) -> None:
         manifest_path = REPO_ROOT / "bundle.manifest.json"

@@ -8,4 +8,4 @@
 - **Testing & Safety:** Write targeted unit tests for every behavioral change; never weaken assertions to pass tests. Prefer explicit typing, structured logging, parameterized queries, and zero hardcoded secrets.
 - **KISS & Atomic:** Write the simplest valid solution; ensure atomic DB mutations (transactions / affected-row checks) and proper `IDisposable` cleanup.
 - **Doc Sync & Pruning:** Update or remove stale docs/comments when adding, changing, or deleting features.
-- **PowerShell & RTK:** In Windows PowerShell, use `;` (not `&&`) to chain commands. If `curl` payloads or compile errors are condensed by RTK, use `rtk recall <hash>`, `rtk bypass <cmd>`, or `Invoke-RestMethod`.
+- **PowerShell & RTK:** In Windows PowerShell, use `;` (not `&&`) to chain commands. If `curl` payloads or compile errors are condensed by RTK, use `rtk recall <hash>`, `rtk bypass <cmd>`, or `Invoke-RestMethod`. When optional `agy-fast` MCP is active, use its local batching (`<= 8.8 KB` inline cap) alongside `rtk` for built-in `run_command`, while strictly observing DB-first, Git safety, and destructive-wipe guardrails.

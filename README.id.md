@@ -72,7 +72,7 @@ chmod +x install.sh && ./install.sh
 
 ---
 
-## ✨ Fitur Utama (Upgrade v2.2 — Modular Plugin Bundle)
+## ✨ Fitur Utama (Upgrade v2.4 — Modular Plugin Bundle)
 
 - **11 Custom Agents Terstruktur (7 Core + 4 Stack Packs):** Terdiri dari 2 Main Agent (`team-lead` & `pr-fixer`), 5 Core Subagent (termasuk read-only `code-explorer` di `flash` dan generalist `fullstack-engineer`), plus 4 Stack Add-on Specialist opsional (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`).
 - **Plugin Modular `antigravity-sdlc` (`plugins/antigravity-sdlc/`):**
@@ -87,7 +87,7 @@ chmod +x install.sh && ./install.sh
   - **Progressive Model Escalation:** Jika `qa-auditor` memberi tag `[CRITICAL][ESCALATE_MODEL]` atau gagal di iterasi ke-2 pada model `flash`, Team Lead otomatis men-spawn subagent baru dengan kelas model lebih tinggi (`flash` → `inherit` → `pro`).
 - **Deterministic Quality & Security Gate (`plugins/antigravity-sdlc/scripts/verify-gate.mjs` + wrapper `verify-gate.ps1`):** Single source of truth lintas-platform (Node.js) untuk auto-detect `.NET` (Core/6–11, MAUI Blazor + unit tests, Legacy `.NET Framework` via `MSBuild`), `Node/SvelteKit` (monorepo-aware `npm run check`/`build`/`test` dengan deteksi Vitest), `Python` (`pytest`), serta static security scanner (`gitleaks`, `trivy`, dan `semgrep` di Unix/macOS). Dibundel dalam `antigravity-sdlc` agar bisa diakses agent QA di sandbox dan otomatis di-mirror oleh installer ke `~/.gemini/scripts/` untuk pemakaian CLI.
 - **Central Memory MCP Opsional (`mcp/central_memory_mcp.py` + Qdrant):** Memori semantik lintas sesi (`BAAI/bge-small-en-v1.5` via `fastembed` lokal CPU + Qdrant 3 mode: Local Embedded / Localhost Server / Remote VPS, pengecekan staleness struktural `blueprint_fingerprint` dengan fallback `git_tree_hash`), lengkap dengan auto-reconnecting SSH tunnel opsional untuk jaringan kantor/restricted.
-- **Graphify & Code-Navigation MCP Opsional (`team-lead`, `code-explorer`, `qa-auditor`, `pr-fixer`, `dotnet-backend`, `frontend-mobile`):** Peta struktur kode intra-repo untuk task `Lane 3 (Full SDLC)`. `code-explorer` membaca `GRAPH_REPORT.md` / melaporkan `Graphify: NOT_FOUND` + `MCP Fit` jika belum ada, sehingga `team-lead` menawarkan perintah setup & anti-stale siap salin (`pip install graphifyy`, `/graphify .`, `/graphify . --watch`, `/graphify . --update`, dan `graphify hook install`), sementara `templates/.antigravityignore` mengabaikan artefak berat (`graph.json`, `*.html`, `cache/`). MCP opsional `jCodeMunch`, `tokensave`, dan `Serena` otomatis *Silent Skip* jika tidak aktif, repo `< 30` file, atau file `< 200` baris.
+- **Graphify & Code-Navigation `agy-fast` Opsional (`team-lead`, `code-explorer`, `qa-auditor`, `pr-fixer`, `fullstack-engineer`, `dotnet-backend`, `frontend-mobile`):** Peta struktur kode intra-repo untuk task `Lane 3 (Full SDLC)` lewat `Graphify` (`code-explorer` membaca `GRAPH_REPORT.md` / melaporkan `Graphify: NOT_FOUND` bila belum ada sehingga `team-lead` menawarkan perintah setup & anti-stale `pip install graphifyy`, `/graphify .`, `/graphify . --watch`, `/graphify . --update`, dan `graphify hook install`, sementara `templates/.antigravityignore` mengabaikan artefak berat), dipadukan dengan plugin opsional **`agy-fast`** (`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks` dengan batas inline `<= 8.8 KB`, **Silent Skip** saat tidak terpasang, serta auto-sync guardrail bridge `AGENTS.local.md` lewat `install`/`update`).
 - **Modular Installer (Core + 3 Add-ons + OS/Env Preflight Check):** Otomatis mengecek OS & tool terpasang (mis. otomatis skip `semgrep` di Windows, cek `node` untuk guardrails), migrasi otomatis folder lama `config/skills/`, serta menyimpan pilihan Add-on di `~/.gemini/.addons.json` untuk `update` & `verify`.
 - **Token-Efficient English Prompts + Personal Profile Ramping (`GEMINI.md`):** Seluruh `agents/*.md`, `plugins/antigravity-sdlc/skills/*/SKILL.md`, dan `ENGINEERING_RULES.md` ditulis dalam Bahasa Inggris ringkas, sementara `GEMINI.md` tetap ringan (hanya Tech Stack, bahasa balasan `-ResponseLanguage`/`--response-language`, dan Tone pribadi Anda).
 
@@ -111,7 +111,7 @@ antigravity-custom-agents/
 │   └── qa-auditor.md           # Core Subagent: Auditor kualitas kode, build, security & parity
 ├── plugins/                    # 2 plugin Antigravity independen
 │   ├── antigravity-sdlc/       # Bundle SDLC modular (skills, rules, PreToolUse guardrails)
-│   │   ├── plugin.json         # Metadata plugin (v2.3.0)
+│   │   ├── plugin.json         # Metadata plugin (v2.4.0)
 │   │   ├── hooks.json          # Konfigurasi hook PreToolUse (path di-resolve saat install)
 │   │   ├── hooks/
 │   │   │   ├── sdlc-guardrails.mjs # Entrypoint guardrail (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
@@ -119,7 +119,7 @@ antigravity-custom-agents/
 │   │   ├── rules/
 │   │   │   ├── ENGINEERING_RULES.md # Aturan engineering global statis (auto-update)
 │   │   │   ├── RATIO_PROFILES.md    # Referensi on-demand profil rasio delegasi & Pushback Gate
-│   │   │   ├── TEAM_LEAD_OPTIONAL_GATES.md # Gate opsional Graphify, MCP Fit, Preset, Stack-Pack & Memory
+│   │   │   ├── TEAM_LEAD_OPTIONAL_GATES.md # Gate opsional Graphify, Preset, Stack-Pack & Memory
 │   │   │   └── UI_STANDARDS.md      # Single Source of Truth untuk Pragmatic KISS dropdown, UX & DOM safety
 │   │   ├── scripts/
 │   │   │   ├── verify-gate.mjs # Deterministic build/test + security gate lintas-platform
@@ -134,9 +134,11 @@ antigravity-custom-agents/
 │       ├── plugin.json         # Metadata plugin RTK
 │       ├── hooks.json          # PreToolUse hook (rtk hook antigravity)
 │       └── rules/AGENTS.md     # Aturan penggunaan & recovery output RTK
-├── scripts/                    # Unified CLI, SSOT i18n, Exporter Lintas IDE & SSH Tunnel
-│   ├── cli.mjs                 # Unified Node.js lifecycle CLI (--lite, --stacks, --add-stacks)
-│   ├── export-agents.mjs       # Exporter lintas IDE (Claude Code, Cursor, Codex AGENTS.md)
+├── scripts/                    # Unified CLI, SSOT i18n, Exporter Lintas IDE/Kilo & SSH Tunnel
+│   ├── cli.mjs                 # Unified Node.js lifecycle CLI (--lite, --stacks, --add-stacks, sync agy-fast)
+│   ├── export-agents.mjs       # Exporter lintas IDE (Claude Code, Cursor, Codex AGENTS.md, Kilo Code)
+│   ├── kilo-cli.mjs            # Installer/verifier/uninstaller bundle Kilo Code per proyek
+│   ├── kilo-guardrail-plugin.js# Plugin guardrail bash native Kilo (tool.execute.before)
 │   ├── i18n.catalog.json       # Katalog pesan EN/ID kanonis (Single Source of Truth)
 │   ├── i18n.ps1                # Loader & resolver i18n (PowerShell)
 │   ├── i18n.sh                 # Loader & resolver i18n (Bash 3.2+)
@@ -146,8 +148,11 @@ antigravity-custom-agents/
 │   ├── sdlc-guardrails.test.mjs # Regression test hook guardrail, preset & fail-closed
 │   ├── verify-gate.test.mjs     # Test monorepo, extra stack, custom command & plan hygiene
 │   ├── i18n-cli.test.mjs        # Test paritas katalog EN/ID & E2E headless CLI i18n
-│   ├── cli.test.mjs             # Test E2E CLI --lite / --stacks / --add-stacks
-│   ├── export-agents.test.mjs   # Test unit & CLI exporter lintas IDE
+│   ├── cli.test.mjs             # Test E2E CLI --lite / --stacks / --add-stacks & bridge agy-fast
+│   ├── export-agents.test.mjs   # Test unit & CLI exporter lintas IDE & Kilo
+│   ├── kilo-cli.test.mjs        # Test lifecycle & rollback CLI Kilo per proyek
+│   ├── kilo-guardrail.test.mjs  # Regression test plugin guardrail bash Kilo
+│   ├── kilo-runtime.test.mjs    # Smoke test runtime Kilo CLI opt-in (KILO_RUNTIME_SMOKE=1)
 │   └── test_central_memory_mcp.py # Test Central Memory MCP + konsistensi rule/agent
 ├── mcp/                        # Central Memory MCP Server (Opsional)
 │   ├── central_memory_mcp.py   # MCP Qdrant + fastembed (staleness struktural blueprint)
@@ -159,9 +164,13 @@ antigravity-custom-agents/
 │   ├── .antigravityignore      # Ignore rule hemat token (bin/, obj/, node_modules/, dll.)
 │   ├── .gitignore              # Starter .gitignore (.gemini/plans/, graphify-out/, build dirs)
 │   ├── AGENTS.md               # Template instruksi & konvensi proyek
-│   └── GEMINI.md               # Template Personal Developer Profile (dipasang ke ~/.gemini/)
+│   ├── GEMINI.md               # Template Personal Developer Profile (dipasang ke ~/.gemini/)
+│   └── agy-fast.AGENTS.local.md# Guardrail bridge SDLC terkelola untuk plugin opsional agy-fast
+├── bundle.manifest.json        # Manifest SSOT bundle (v2.4.0 agent, stack packs, file plugin)
+├── AGENTS.md                   # Konvensi engineering & perintah verifikasi repo (<= 4 KB)
+├── CHANGELOG.md                # Riwayat rilis (Keep a Changelog)
 ├── CHEATSHEET.md / .id.md      # Contoh prompt nyata (English & Bahasa Indonesia)
-├── mcp_config.example.json     # Contoh konfigurasi MCP (context7, central_memory, jcodemunch, tokensave, serena)
+├── mcp_config.example.json     # Contoh konfigurasi MCP (context7, central_memory, central_memory_local)
 ├── install.ps1                 # Modular Installer Windows (Core + Add-ons + Env Check)
 ├── install.sh                  # Modular Installer Linux / macOS (Core + Add-ons + Env Check)
 ├── verify.ps1 / verify.sh      # Health-check Core & Add-ons terpasang
@@ -190,7 +199,7 @@ antigravity-custom-agents/
 
 ### Daftar Plugin (2 Plugin Modular)
 
-1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.3.0):**
+1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.4.0):**
    - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Pola implementasi & verifikasi statis proyek legacy .NET Framework 4.x / ASP.NET WebForms (`.csproj` non-SDK, sinkronisasi `.designer.cs`, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: Panduan implementasi SvelteKit (Svelte 4 vs Svelte 5 runes) dan .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, target build).
@@ -365,6 +374,7 @@ bash uninstall.sh
 - **Template Proyek Tim (`templates/`):**
   - Salin `templates/.antigravityignore` ke root proyek tim sebagai `.antigravityignore` agar folder build (`bin/`, `obj/`, `node_modules/`, `.svelte-kit/`, `*.db-wal`, dll.) tidak memakan kuota token.
   - Salin `templates/AGENTS.md` ke root proyek tim sebagai `AGENTS.md` lalu sesuaikan placeholder Tech Stack dan perintah build/test.
+  - `templates/agy-fast.AGENTS.local.md`: Guardrail bridge SDLC yang otomatis disinkronkan oleh `install`/`update` ke `~/.gemini/config/plugins/agy-fast/rules/AGENTS.local.md` saat plugin opsional `agy-fast` terdeteksi (*Silent Skip* bila tidak terpasang; file custom user tanpa marker managed tidak pernah ditimpa atau dihapus).
 - **Preset Guardrail Per-Repo, Custom Verify Commands & Opt-Out (Repo Pihak Ketiga / Klien):** Secara default, aturan ketat DB-first dan searchable dropdown berlaku di semua proyek. Untuk repo pihak ketiga yang memakai EF Core migrations, CLI DB tertentu, native `<select>`, atau stack build/test khusus, tambahkan `.antigravity-sdlc.json` di root repo (atau marker `<!-- antigravity-sdlc: allowEfMigrations=true, dropdownPolicy=off -->` di `AGENTS.md`):
   ```json
   {
@@ -379,15 +389,15 @@ bash uninstall.sh
 - **Mode Lite, Stack Packs & Ekspor Lintas IDE (`scripts/cli.mjs`, `scripts/export-agents.mjs`):**
   - **Mode Lite (`-Lite` / `--lite`):** Menginstal Core agent netral-stack (`team-lead`, `pr-fixer`, `code-explorer`, `devops-release`, `ui-prototyper`, `qa-auditor`, `fullstack-engineer`), `plugins/antigravity-sdlc/` (termasuk 5 Core `skills/*/SKILL.md`: `dotnet-webforms-patterns`, `frontend-mobile-patterns`, `portainer-harbor-deploy`, `dotnet-cqrs-patterns`, `db-sql-patterns`), dan `templates/GEMINI.md` tanpa RTK, Central Memory, maupun scanner keamanan.
   - **Stack Add-ons Opsional (`-Stacks` / `--stacks=all|none|dotnet,webforms,frontend-mobile,db` & `-AddStacks` / `--add-stacks=`):** Aktifkan/nonaktifkan agent spesialis (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`) sesuai kebutuhan sambil tetap menjaga fallback `fullstack-engineer` + Core `SKILL.md`.
-  - **Exporter Lintas IDE:** Jalankan `node scripts/export-agents.mjs --target=claude|cursor|codex|all --out=<dir>` untuk mengompilasi `agents/*.md` + `ENGINEERING_RULES.md` ke format `.claude/agents/*.md`, `.cursor/rules/*.mdc`, atau `AGENTS.md` terpadu.
+  - **Exporter Lintas IDE:** Jalankan `node scripts/export-agents.mjs --target=claude|cursor|codex|kilo|all --out=<dir>` untuk mengompilasi `agents/*.md` + `ENGINEERING_RULES.md` ke format `.claude/agents/*.md`, `.cursor/rules/*.mdc`, `AGENTS.md` terpadu, atau `.kilo/` per proyek.
   - **Kebersihan Plan (`templates/.gitignore`):** Salin `templates/.gitignore` untuk mengabaikan `.gemini/plans/` dan `graphify-out/` secara default; `verify-gate.mjs` mengeluarkan `[WARN]` non-failing jika file aktif `.gemini/plans/*.md` melebihi 10 file.
-- **Konfigurasi MCP (`mcp_config.example.json`):** Referensi konfigurasi MCP server (`context7`, `fetch`, `sqlite`, `central_memory`, `central_memory_local`, plus MCP code-navigation opsional `jcodemunch`, `tokensave`, `serena`) untuk digabungkan ke `~/.gemini/antigravity/mcp_config.json`.
+- **Konfigurasi MCP (`mcp_config.example.json`):** Referensi konfigurasi MCP server (`context7`, `central_memory`, dan `central_memory_local`) untuk digabungkan ke `~/.gemini/antigravity/mcp_config.json` *(plugin opsional `agy-fast` dipasang sebagai plugin Antigravity native sehingga tidak diduplikasi di `mcp_config.json`)*.
 
 ### Matriks UI, Docs & Browser Verification MCP / Skill Opsional (Silent Skip Jika Tidak Aktif)
 
 | Tool / Skill | Agent Terkait | Kegunaan Utama | Kebijakan Pemicu |
 | :--- | :--- | :--- | :--- |
-| **`context7` / `context7_context7`** | `dotnet-backend`, `frontend-mobile`, `devops-release` | Lookup dokumentasi resmi & cek base image Docker, GitHub Actions, `.NET`/EF Core/MAUI, atau package yang deprecated | Opt-in lewat `resolve-library-id` + `query-docs`; Silent Skip jika tidak aktif. |
+| **`context7` / `context7_context7`** | `dotnet-backend`, `frontend-mobile`, `fullstack-engineer`, `devops-release` | Lookup dokumentasi resmi & cek base image Docker, GitHub Actions, `.NET`/EF Core/MAUI, atau package yang deprecated | Opt-in lewat `resolve-library-id` + `query-docs`; Silent Skip jika tidak aktif. |
 | **`svelte` MCP** | `frontend-mobile`, `qa-auditor` | Dokumentasi Svelte 5 / SvelteKit (`list-sections`, `get-documentation`) & audit `svelte-autofixer` | Aktif saat file `.svelte` diubah; Silent Skip jika tidak aktif. |
 | **`mobbin` / `mobbin_mobbin`** | `ui-prototyper`, `frontend-mobile` | Referensi screen/flow aplikasi nyata & inspirasi redesign (`best-practices` + `search` skills) | Opt-in hanya saat inspirasi UI / redesign diminta; Silent Skip di luar itu. |
 | **`modern-web-guidance` skill** | `ui-prototyper`, `frontend-mobile` | Best practice modern HTML/CSS/DOM (dialog/popover, custom select, tabel, dark mode, form, aksesibilitas) | Dijalankan sebelum membuat pola UI HTML/CSS/DOM kompleks; Silent Skip jika offline/tidak tersedia. |
@@ -395,16 +405,47 @@ bash uninstall.sh
 
 ### Matriks Code-Navigation MCP Opsional (100% Opsional, Tanpa Setup Wajib)
 
-Seluruh MCP navigasi kode memakai **Silent Skip** bila tidak ada di `<mcp_servers>`, pada repo kecil (`< 30` file sumber), atau file kecil (`< 200` baris), di mana `rg` + `read_file` bertarget lebih cepat:
+Seluruh tool navigasi kode memakai **Silent Skip** bila tidak ada di `<mcp_servers>`, dan otomatis fallback ke `rg` + `read_file` bertarget:
 
-| Tool | Agent Terkait | Kegunaan Utama | Catatan Stack & Wajib Fallback `rg` |
+| Tool | Agent Terkait | Kegunaan Utama | Kebijakan, Isolasi & Wajib Fallback `rg` |
 | :--- | :--- | :--- | :--- |
 | **`Graphify`** | `code-explorer`, `qa-auditor` *(ringkasan via `team-lead`)* | Peta arsitektur & god-node repo (`Lane 3`) | Jaga agar tidak stale via `graphify hook install` (`post-commit`), `/graphify . --watch`, atau `/graphify . --update`. Artefak mentah diabaikan lewat `.antigravityignore`. |
-| **`jCodeMunch`** | `code-explorer`, `pr-fixer` | Slicing simbol AST presisi (file `>= 200` baris) | Otomatis skip pada repo `< 30` file atau file `< 200` baris; fallback `rg` untuk file partial-AST. |
-| **`tokensave`** | `qa-auditor`, `pr-fixer` | Analisis dampak diff/caller & sweep sibling/boundary | Otomatis skip pada repo `< 30` file; fallback `rg` untuk edge implisit. |
-| **`Serena`** | `dotnet-backend`, `frontend-mobile` *(opt-in)* | Refactor simbol C# `.NET 6–11` skala besar | Gunakan **filter `.slnf` backend** (hindari full MAUI `.sln`); otomatis skip pada repo `< 30` file, `webforms-legacy`, `db-engineer`, `ui-prototyper`, dan `devops-release`. |
+| **`agy-fast`** *(Plugin Antigravity)* | **Read-only:** `code-explorer`, `qa-auditor` • **Opt-in penuh:** `pr-fixer`, `fullstack-engineer`, `dotnet-backend`, `frontend-mobile` | Batching MCP lokal (`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks`) dengan batas inline `<= 8.8 KB` + snapshot `SessionStart` | **Berdampingan dengan `rtk`:** `agy-fast` mem-batch pencarian/outline/edit/check MCP sedangkan `rtk` mengompresi output `run_command` bawaan. `code-explorer` & `qa-auditor` secara eksplisit **DILARANG** memanggil `apply_edits` atau `run_checks` (verifikasi tetap lewat `run_command`). `db-engineer` & `webforms-legacy` tetap dikecualikan (tanpa `inheritMcp: true`). |
 
-> **Wajib Fallback Blind-Spot:** Setiap agent selalu fallback ke `rg` + `read_file` untuk **CQRS `IMediator.Send(...)`**, **binding DI interface**, **legacy WebForms** (`.aspx` ↔ `.aspx.cs` / `.designer.cs`), dan **.NET MAUI Hybrid Blazor** markup `.razor` / `@code { ... }` / `@bind` / `EventCallback` (sementara `.cs` / `.razor.cs` / Services tetap bisa memakai navigasi simbol).
+#### Setup Opsional `agy-fast` & Auto-Sync Guardrail Bridge
+
+- **Windows (PowerShell):**
+  ```powershell
+  # 1. Pasang plugin agy-fast terlebih dahulu (bila belum terpasang)
+  irm https://raw.githubusercontent.com/INK-Q/agy-fast/main/install.ps1 | iex
+
+  # 2. Sinkronkan antigravity-custom-agents (otomatis men-deploy templates/agy-fast.AGENTS.local.md -> ~/.gemini/config/plugins/agy-fast/rules/AGENTS.local.md)
+  powershell -ExecutionPolicy Bypass -File .\update.ps1
+  powershell -ExecutionPolicy Bypass -File .\verify.ps1
+
+  # 3. Cek kesehatan agy-fast
+  node "$env:USERPROFILE\.gemini\config\plugins\agy-fast\scripts\install.mjs" doctor
+  ```
+- **Linux / macOS (Bash):**
+  ```bash
+  # 1. Pasang plugin agy-fast mengikuti panduan resmi repo INK-Q/agy-fast (bila belum terpasang)
+
+  # 2. Sinkronkan antigravity-custom-agents (otomatis men-deploy AGENTS.local.md ke agy-fast/rules/)
+  bash update.sh
+  bash verify.sh
+
+  # 3. Cek kesehatan agy-fast
+  node "$HOME/.gemini/config/plugins/agy-fast/scripts/install.mjs" doctor
+  ```
+  *(Fallback manual bila Anda menginstal `agy-fast` setelah `update`: salin `templates/agy-fast.AGENTS.local.md` ke `~/.gemini/config/plugins/agy-fast/rules/AGENTS.local.md`, lalu restart Antigravity atau buka sesi chat baru.)*
+
+> **Batas Keamanan (`agy-fast` vs Hook `PreToolUse`):** Hook `PreToolUse` milik `antigravity-sdlc` (`hooks.json`) saat ini hanya mencegat tool bawaan `run_command` secara deterministik. Perintah shell di dalam `agy-fast` (`run_checks`, `apply_edits(verify)`) berjalan lewat server MCP eksternal di luar `commandExecutionPolicy: sandbox` dan `sdlc-guardrails.mjs`. Oleh karena itu `AGENTS.local.md` adalah **soft prompt guardrail** (bukan blokir shell deterministik). Untuk proteksi shell deterministik penuh, batasi tool lewat env `AGY_FAST_TOOLS` (runtime) atau `--tools` di `~/.gemini/config/plugins/agy-fast/mcp_config.json`:
+> - **Strict Shell Sandbox (rekomendasi keamanan maksimal):** `AGY_FAST_TOOLS=batch_search,quick_outline,read_slices,apply_edits` *(menonaktifkan `run_checks` agar 100% perintah shell tetap lewat `run_command` + `sdlc-guardrails.mjs` + `rtk`)*
+> - **Native Inline Diff:** `AGY_FAST_TOOLS=batch_search,quick_outline,read_slices,run_checks` *(tetap memakai `edit_file` bawaan Antigravity)*
+> - **Read-Only Ultra-Strict:** `AGY_FAST_TOOLS=batch_search,quick_outline,read_slices` *(atau profil bawaan `node "$HOME/.gemini/config/plugins/agy-fast/scripts/install.mjs" config --profile readonly` — hanya batch search/outline/slice; seluruh edit & shell lewat tool bawaan)*
+> - **Tips Windows:** `agy-fast doctor` memvalidasi `mcp_config.json` secara langsung (mengabaikan env shell `AGY_FAST_TOOLS`). Agar pembatasan custom 4 tool konsisten lintas restart dan terbaca oleh `doctor`, tambahkan `"--tools", "batch_search,quick_outline,read_slices,apply_edits"` (dan hapus `"run_checks"` dari `"tools"`) di `agy-fast/mcp_config.json` dalam format **UTF-8 tanpa BOM** (mis. via `node`, hindari PowerShell 5.1 `Set-Content -Encoding UTF8`), lalu restart penuh Antigravity.
+
+> **Wajib Fallback Blind-Spot:** Setiap agent selalu fallback ke `rg` + `read_file` untuk **CQRS `IMediator.Send(...)`**, **binding DI interface**, **legacy WebForms** (`.aspx` / `.ascx` ↔ `.aspx.cs` / `.designer.cs`), **`.svelte`** runes/template, **`.sql`**, dan **.NET MAUI Hybrid Blazor** markup `.razor` / `@code { ... }` / `@bind` / `EventCallback` (sementara `.ts` / `.cs` / `.razor.cs` / Services tetap bisa memakai batching `agy-fast`).
 
 ---
 

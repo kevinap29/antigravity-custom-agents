@@ -44,6 +44,8 @@ export const LEGACY_BUNDLE_SKILLS = Object.freeze([
 ]);
 export const EXPECTED_SDLC_FILES = Object.freeze([...DEFAULT_MANIFEST.sdlcFiles]);
 export const EXPECTED_RTK_FILES = Object.freeze([...DEFAULT_MANIFEST.rtkFiles]);
+export const AGY_FAST_BRIDGE_MARKER =
+  "<!-- antigravity-custom-agents: managed-agy-fast-guardrail-bridge -->";
 
 export function parseStacks(rawValue) {
   if (typeof rawValue !== "string") {
@@ -255,6 +257,18 @@ function removePathIfExists(targetPath, recursive = false) {
   if (!lstatExists(targetPath)) return false;
   fs.rmSync(targetPath, { recursive, force: true });
   return true;
+}
+
+function isManagedAgyFastBridgeFile(filePath) {
+  if (!lstatExists(filePath)) return false;
+  try {
+    const st = fs.lstatSync(filePath);
+    if (st.isSymbolicLink() || !st.isFile()) return false;
+    const content = fs.readFileSync(filePath, "utf8");
+    return content.includes(AGY_FAST_BRIDGE_MARKER);
+  } catch {
+    return false;
+  }
 }
 
 function formatTimestamp(date = new Date()) {
@@ -501,12 +515,22 @@ function buildPaths(resolvedHome, repoRoot) {
     sourceMcp: path.join(repoRoot, "mcp"),
     sourceMemory: path.join(repoRoot, "memory"),
     sourceGeminiMd: path.join(repoRoot, "templates", "GEMINI.md"),
+    sourceAgyFastGuardrail: path.join(repoRoot, "templates", "agy-fast.AGENTS.local.md"),
     geminiDir,
     configAgentsDir: path.join(geminiDir, "config", "agents"),
     antigravityAgentsDir: path.join(geminiDir, "antigravity", "agents"),
     configSkillsDir: path.join(geminiDir, "config", "skills"),
     configSdlcDir: path.join(geminiDir, "config", "plugins", "antigravity-sdlc"),
     configRtkDir: path.join(geminiDir, "config", "plugins", "rtk"),
+    configAgyFastRulesDir: path.join(geminiDir, "config", "plugins", "agy-fast", "rules"),
+    configAgyFastLocalRulesPath: path.join(
+      geminiDir,
+      "config",
+      "plugins",
+      "agy-fast",
+      "rules",
+      "AGENTS.local.md"
+    ),
     scriptsDir: path.join(geminiDir, "scripts"),
     mcpDir: path.join(geminiDir, "mcp"),
     memoryDir: path.join(geminiDir, "memory"),
@@ -887,6 +911,23 @@ async function executeInstallOrSync({
     }
   }
   writeOut(t("install_core2_ok", paths.configSdlcDir));
+
+  // Optional agy-fast SDLC guardrail bridge (Silent Skip when agy-fast plugin is not installed)
+  if (
+    fs.existsSync(paths.sourceAgyFastGuardrail) &&
+    fs.existsSync(paths.configAgyFastRulesDir) &&
+    fs.statSync(paths.configAgyFastRulesDir).isDirectory()
+  ) {
+    if (
+      !lstatExists(paths.configAgyFastLocalRulesPath) ||
+      isManagedAgyFastBridgeFile(paths.configAgyFastLocalRulesPath)
+    ) {
+      fs.copyFileSync(paths.sourceAgyFastGuardrail, paths.configAgyFastLocalRulesPath);
+      writeOut(t("install_agy_fast_bridge_synced", paths.configAgyFastLocalRulesPath));
+    } else {
+      writeOut(t("install_agy_fast_bridge_preserved", paths.configAgyFastLocalRulesPath));
+    }
+  }
 
   // CORE 3/5: RTK Plugin (skipped in --lite mode)
   writeOut("");
@@ -1545,6 +1586,21 @@ function executeVerify({ paths, t, isWindows, env, writeOut }) {
   }
   writeOut(t("verify_node_ok", process.execPath));
 
+  if (
+    fs.existsSync(paths.configAgyFastRulesDir) &&
+    fs.statSync(paths.configAgyFastRulesDir).isDirectory()
+  ) {
+    const hasAgyFastBridge =
+      fs.existsSync(paths.configAgyFastLocalRulesPath) &&
+      fs.statSync(paths.configAgyFastLocalRulesPath).isFile();
+    if (hasAgyFastBridge) {
+      writeOut(t("verify_agy_fast_bridge_ok", paths.configAgyFastLocalRulesPath));
+    } else {
+      writeOut(t("verify_agy_fast_bridge_warn", paths.configAgyFastLocalRulesPath));
+      warnCount++;
+    }
+  }
+
   writeOut("");
   writeOut(t("verify_step4"));
   if (liteMode) {
@@ -1711,6 +1767,12 @@ function executeUninstall({ paths, t, isWindows, writeOut }) {
     const skillPath = path.join(paths.configSkillsDir, skill);
     if (removePathIfExists(skillPath, true)) {
       writeOut(t("uninstall_removed_legacy", skillPath));
+      removedCount++;
+    }
+  }
+  if (isManagedAgyFastBridgeFile(paths.configAgyFastLocalRulesPath)) {
+    if (removePathIfExists(paths.configAgyFastLocalRulesPath)) {
+      writeOut(t("uninstall_agy_fast_bridge_removed", paths.configAgyFastLocalRulesPath));
       removedCount++;
     }
   }

@@ -239,7 +239,12 @@
     "clean_cache_banner": "  Antigravity Local Cache Cleaner                           ",
     "clean_cache_removed": "  [-] Removed: {0}",
     "clean_cache_done": "  CLEANUP COMPLETE ({0} items removed)",
-    "clean_cache_none": "  [OK] Workspace cache is already clean."
+    "clean_cache_none": "  [OK] Workspace cache is already clean.",
+    "install_agy_fast_bridge_synced": "  [OK] Synced agy-fast SDLC guardrail bridge to {0}.",
+    "install_agy_fast_bridge_preserved": "  [INFO] Custom user agy-fast AGENTS.local.md preserved at {0} (missing managed marker).",
+    "verify_agy_fast_bridge_ok": "  [OK]   agy-fast SDLC guardrail bridge active ({0})",
+    "verify_agy_fast_bridge_warn": "  [WARN] agy-fast plugin detected, but SDLC guardrail bridge is missing at {0} (run update or copy templates/agy-fast.AGENTS.local.md)",
+    "uninstall_agy_fast_bridge_removed": "  [-] Removed managed agy-fast guardrail bridge: {0}"
   },
   "id": {
     "common_target_dir": "Direktori target: {0}",
@@ -481,6 +486,11 @@
     "clean_cache_banner": "  Pembersih Cache Lokal Antigravity                         ",
     "clean_cache_removed": "  [-] Dihapus: {0}",
     "clean_cache_done": "  PEMBERSIHAN SELESAI ({0} item dihapus)",
-    "clean_cache_none": "  [OK] Cache workspace sudah bersih."
+    "clean_cache_none": "  [OK] Cache workspace sudah bersih.",
+    "install_agy_fast_bridge_synced": "  [OK] Guardrail bridge SDLC agy-fast disinkronkan ke {0}.",
+    "install_agy_fast_bridge_preserved": "  [INFO] File custom AGENTS.local.md agy-fast dipertahankan di {0} (tanpa marker managed).",
+    "verify_agy_fast_bridge_ok": "  [OK]   Guardrail bridge SDLC agy-fast aktif ({0})",
+    "verify_agy_fast_bridge_warn": "  [WARN] Plugin agy-fast terdeteksi, namun guardrail bridge SDLC belum ada di {0} (jalankan update atau salin templates/agy-fast.AGENTS.local.md)",
+    "uninstall_agy_fast_bridge_removed": "  [-] Dihapus guardrail bridge agy-fast (managed): {0}"
   }
 }

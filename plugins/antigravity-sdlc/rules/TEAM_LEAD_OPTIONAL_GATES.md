@@ -23,15 +23,11 @@ Load and apply only the matching section below when triggered by `team-lead`. Ot
   - Emit a 1-time non-blocking tip recommending `graphify hook install` or `/graphify . --watch` if the graph looks stale or lacks a `post-commit` hook.
   - Fall back to `rg`/`read_file` for partial-AST files (`.aspx`, `.ascx`, `.razor`, `.svelte`, `.sql`).
 
-## 3. MCP Fit Warning Gate (Phase 0 — Lane 3 Only)
-- **Scope:** `Lane 3 (Full SDLC)` only; skip silently on `Lane 1 (Direct)` and `Lane 2 (Small)`.
-- **Procedure:** Read `MCP Fit:` from `code-explorer`. If the repo is `Small (<30 files)`, `WebForms-heavy`, or `MAUI-full-sln` (without `.slnf`) and heavy/unsuitable MCPs (`jcodemunch`/`tokensave`/`serena`) are active in `<mcp_servers>`, emit a 1-time non-blocking tip advising the user to skip/disable them for this project (or use a `.slnf` backend filter for `Serena`) while subagents automatically skip them.
-
-## 4. Repo Preset Offer Gate (Phase 0 — Lane 3 Only)
+## 3. Repo Preset Offer Gate (Phase 0 — Lane 3 Only)
 - **Scope:** `Lane 3 (Full SDLC)` only; skip silently on `Lane 1 (Direct)` and `Lane 2 (Small)`, or when `.antigravity-sdlc.json` already exists or `Repo Preset Fit:` is `db-first-strict`.
 - **Procedure:** When `code-explorer` detects an existing EF Core Code-First repo (`Migrations/` or `*DbContextModelSnapshot.cs`) or third-party UI component library (`shadcn`, `bits-ui`, `melt-ui`, `radix`, `@mui/material`, `antd`, `@chakra-ui`, `primevue`, `daisyui`, `flowbite`, `react-select`, `select2`, `@headlessui`, `MudBlazor`, `Radzen.Blazor`, `Syncfusion`, `DevExpress`, `Telerik`) and reports `Repo Preset Fit: code-first` or `third-party-relaxed` without `.antigravity-sdlc.json`, **NEVER auto-create `.antigravity-sdlc.json` silently**. Emit a 1-time non-blocking offer to create `.antigravity-sdlc.json` (e.g., `{ "preset": "code-first" }` or `{ "preset": "third-party-relaxed" }`) or suggest an inline `AGENTS.md` marker (`<!-- antigravity-sdlc: ... -->`) so `sdlc-guardrails.mjs` and `qa-auditor` match the repo's conventions. Remind the user that Git branch/force-push safety and destructive wipe protections remain strictly non-overridable.
 
-## 5. Stack-Pack Missing-Offer Gate (Phase 0 — Lane 3 Only)
+## 4. Stack-Pack Missing-Offer Gate (Phase 0 — Lane 3 Only)
 - **Scope:** `Lane 3 (Full SDLC)` only; skip silently on `Lane 1 (Direct)` and `Lane 2 (Small)`, or when `Recommended Stack Pack:` is `none` or all recommended specialists are already present in `<subagents>`.
 - **Procedure:**
   1. Map `Recommended Stack Pack` to specialist subagents: `dotnet` -> `dotnet-backend`, `webforms` -> `webforms-legacy`, `frontend-mobile` -> `frontend-mobile`, `db` -> `db-engineer`.
@@ -42,7 +38,7 @@ Load and apply only the matching section below when triggered by `team-lead`. Ot
   3. **Session-Snapshot Constraint:** Explicitly note that Antigravity freezes `<subagents>` at chat session start, so newly installed specialist agents activate in a **new chat session**.
   4. **In-Session Fallback:** For high-risk stacks (`webforms-legacy`, MAUI Blazor), recommend installing the add-on and opening a new chat session—OR, if the user prefers continuing immediately in the current session, delegate to `fullstack-engineer` and pass the exact Core `SKILL.md` path (`plugins/antigravity-sdlc/skills/dotnet-webforms-patterns/SKILL.md`, `frontend-mobile-patterns/SKILL.md`, `dotnet-cqrs-patterns/SKILL.md`, or `db-sql-patterns/SKILL.md`).
 
-## 6. Central Memory Sync & Prune (Phase 5)
+## 5. Central Memory Sync & Prune (Phase 5)
 - **Trigger:** Mandatory ONLY if `central_memory` is listed in `<mcp_servers>`. If `central_memory` is NOT in `<mcp_servers>`, skip silently without reading schema files or calling MCP.
 - **Procedure:**
   1. Read `<appDataDir>/mcp/central_memory/memory_store.json`.

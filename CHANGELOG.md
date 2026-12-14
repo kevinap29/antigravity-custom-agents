@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-14
+
+### Added
+- Managed SDLC guardrail bridge template (`templates/agy-fast.AGENTS.local.md`, LF-locked in `.gitattributes`) enforcing DB-first, full Git safety, destructive wipe protection, read-only subagent locks (`code-explorer`, `qa-auditor`), `team-lead` Lane 2/3 code boundary, blind-spot `rg` fallback, and Silent Skip rules for the optional `agy-fast` plugin.
+- Automatic lifecycle synchronization of `agy-fast` guardrail bridge (`AGENTS.local.md`) in `scripts/cli.mjs` (`install`, `update`, `verify`, `uninstall`) with managed marker detection (Silent Skip when `agy-fast` is absent; preserves custom user files without the managed marker) and bilingual EN/ID catalog keys in `scripts/i18n.catalog.json`.
+- Optional `agy-fast` MCP integration across `code-explorer`, `qa-auditor` (strictly read-only, forbidding `apply_edits` and `run_checks`), `pr-fixer`, `fullstack-engineer`, `dotnet-backend`, and `frontend-mobile`, plus coexistence guidance with `rtk` in `ENGINEERING_RULES.md`.
+- Bilingual `agy-fast` setup, `PreToolUse` vs soft-prompt Security Boundary disclosure, and `AGY_FAST_TOOLS` hardening presets in `README.md` and `README.id.md`.
+- Automated tests covering `agy-fast` guardrail bridge lifecycle in `tests/cli.test.mjs` and zero-residual MCP cleanup, read-only locks, and `templates/agy-fast.AGENTS.local.md` validation in `tests/test_central_memory_mcp.py`.
+
+### Removed
+- Pruned 5 unused/overlapping MCP servers (`jcodemunch`, `tokensave`, `serena`, `fetch`, `sqlite`) from `mcp_config.example.json`, agent prompts, `TEAM_LEAD_OPTIONAL_GATES.md` (`MCP Fit Warning Gate`), documentation, and tests; retained `context7`, `central_memory`, and `central_memory_local`.
+
+### Changed
+- Bumped `bundle.manifest.json` (`bundleVersion`) and `plugins/antigravity-sdlc/plugin.json` (`version`) to `2.4.0`, renumbered `plugins/antigravity-sdlc/rules/TEAM_LEAD_OPTIONAL_GATES.md` sections `## 3`–`## 5`, added `templates/agy-fast.AGENTS.local.md` verification to `.github/workflows/verify.yml`, and synced `AGENTS.md`, `README.md`, and `README.id.md` repository structure trees and verification commands.
+
 ## [2.3.0] - 2026-12-13
 
 ### Added

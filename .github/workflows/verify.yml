@@ -100,6 +100,7 @@ jobs:
           test -f memory/GLOBAL_RULES.md
           test -f memory/ARCHITECTURE_NOTES.md
           test -f templates/GEMINI.md
+          test -f templates/agy-fast.AGENTS.local.md
           test ! -e GEMINI.md
           test -f plugins/antigravity-sdlc/scripts/verify-gate.mjs
           test -f plugins/antigravity-sdlc/scripts/verify-gate.ps1

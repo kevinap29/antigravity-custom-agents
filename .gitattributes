@@ -3,4 +3,5 @@
 scripts/i18n.catalog.json text eol=lf
 agents/*.md text eol=lf
 AGENTS.md text eol=lf
+templates/*.md text eol=lf
 graphify-out/graph.json merge=graphify
