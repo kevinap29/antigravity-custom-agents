@@ -27,5 +27,18 @@ Use this checklist when implementing or modifying .NET Core / .NET 6–11 backen
 - Never merge distinct business flows with boolean-flag soup; keep separate until `>= 3` stable cases, and split stale abstractions via **Inline & Split**.
 - Isolate pure domain logic from I/O (DB/HTTP/clock via thin interfaces or `Func<>`) for unit testability (**SRP/DIP**); keep interfaces lean (**ISP**); forbid `NotImplementedException` (**LSP**).
 
-## 5. Verification
+## 5. Windows AV/EDR False-Positive Hygiene (CLI / Daemon / Desktop)
+- **Forbidden Behavioral Patterns (`[CRITICAL]` in QA — unless explicitly requested by user or documented opt-in in repo `AGENTS.md`):**
+  - Hidden LOLBin launchers & stealth persistence: `conhost.exe --headless`, `mshta`/`wscript` hidden launchers, or `schtasks` XML with `<Hidden>true</Hidden>` launching unsigned binaries from user-writable paths (e.g., `%LOCALAPPDATA%`).
+  - Invasive cross-process inspection/termination: P/Invoke `ntdll.dll!NtQueryInformationProcess`, `OpenProcess`, or cross-process `Kill` for managing your own daemon/worker lifecycle.
+  - Download-and-execute cradles (piping remote HTTP fetch output directly into a shell/script interpreter) in runtime code, scripts, or CI.
+- **Required Native-Safe Alternatives:**
+  - **Background/tray daemon on Windows:** Use a thin `<OutputType>WinExe</OutputType>` launcher or Windows Service (`UseWindowsService()`).
+  - **Daemon stop/restart & child lifecycle:** Use cooperative shutdown via Named `EventWaitHandle`, a loopback graceful shutdown endpoint, or a PID lockfile + owned child process tracking.
+- **Packaging & Signing Hygiene (`[WARNING]` in QA):**
+  - Populate PE VersionInfo metadata in `.csproj` (`Product`, `Company`, `Description`, `Copyright`).
+  - Avoid combining `PublishSingleFile=true` + `EnableCompressionInSingleFile=true` + `IncludeNativeLibrariesForSelfExtract=true` on unsigned Windows `.exe` builds (prefer multi-file zip or non-self-extracting layout when unsigned).
+  - For distributed Windows binaries, recommend optional Authenticode signing (e.g., Azure Trusted Signing) or documented AV exclusion guidance for internal/non-OSS projects.
+
+## 6. Verification
 - Run `dotnet build` and targeted `dotnet test` before reporting completion, and include exact final DTO property names, types, and nullability.

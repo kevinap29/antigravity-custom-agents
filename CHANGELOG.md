@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.4.1] - 2026-12-17
+
+### Added
+- `[CRITICAL]` AV/EDR-Safe Mock Data rules in `plugins/antigravity-sdlc/rules/UI_STANDARDS.md` (`## 5`), `agents/ui-prototyper.md` (self-verification gate), and `agents/qa-auditor.md` banning raw destructive CLI, encoded shell, download-cradle, and secret path-traversal literals in `_prototypes/*.html` inline `<script>` blocks in favor of sanitized neutral placeholders.
+- `[CRITICAL]` Windows AV/EDR behavioral hygiene rules (`conhost.exe --headless`, `mshta`/`wscript` hidden launchers, `<Hidden>true</Hidden>` scheduled tasks, `ntdll.dll!NtQueryInformationProcess` / `OpenProcess` + cross-process `Kill`, and download-and-execute cradles unless explicitly requested or documented in `AGENTS.md`, with native-safe `WinExe`/Windows Service & `EventWaitHandle`/cooperative shutdown alternatives) plus `[WARNING]` PE VersionInfo metadata, unsigned self-extracting single-file `.exe`, and optional Authenticode signing guidance across `plugins/antigravity-sdlc/skills/dotnet-cqrs-patterns/SKILL.md`, `agents/dotnet-backend.md`, `agents/devops-release.md`, and `agents/qa-auditor.md`.
+- `.slnx` solution detection and exported `selectSolutionTargets(slnFiles, mode)` helper in `plugins/antigravity-sdlc/scripts/verify-gate.mjs` with same-directory same-stem `.sln`/`.slnx` deduplication (`.slnx` in modern mode, `.sln` in legacy mode) and `.sln`-first prioritization for legacy `.NET Framework` MSBuild targets.
+- Regression tests covering `.slnx` detection/deduplication/legacy ordering in `tests/verify-gate.test.mjs` and AV/EDR SSOT rule sync in `tests/test_central_memory_mcp.py`.
+
+### Changed
+- Bumped `bundle.manifest.json` (`bundleVersion`) and `plugins/antigravity-sdlc/plugin.json` (`version`) from `2.4.0` to `2.4.1`, and synced `README.md`, `README.id.md`, and `tests/test_central_memory_mcp.py`.
+
 ## [2.4.0] - 2026-12-14
 
 ### Added

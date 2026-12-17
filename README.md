@@ -77,7 +77,7 @@ chmod +x install.sh && ./install.sh
 - **11 Structured Custom Agents (7 Core + 4 Stack Packs):** 2 Main Agents (`team-lead` & `pr-fixer`), 5 Core Subagents (including read-only `code-explorer` on `flash` and convention-driven generalist `fullstack-engineer`), plus 4 optional Stack Add-on Specialists (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`).
 - **Modular `antigravity-sdlc` Plugin (`plugins/antigravity-sdlc/`):**
   - **Bundled 5 Core Domain Skills (`skills/`):** Reusable stack-footgun patterns (`dotnet-webforms-patterns`, `frontend-mobile-patterns`, `portainer-harbor-deploy`, `dotnet-cqrs-patterns`, `db-sql-patterns`) always kept in Core so `fullstack-engineer` retains guardrails even when specialist add-ons are not installed.
-  - **Auto-Updated Engineering Rules (`rules/ENGINEERING_RULES.md`) & On-Demand References (`UI_STANDARDS.md`, `RATIO_PROFILES.md`, `TEAM_LEAD_OPTIONAL_GATES.md`):** Global guardrails (DB-first, Git branching, DRY/KISS, Zero Regression, Doc Sync, PowerShell & RTK) live in `ENGINEERING_RULES.md`, while UI/dropdown standards (`UI_STANDARDS.md`), delegation ratio pushback rules (`RATIO_PROFILES.md`), and Phase 0/5 optional gates live in focused on-demand files so `update` refreshes them cleanly without bloating `GEMINI.md` or `team-lead`.
+  - **Auto-Updated Engineering Rules (`rules/ENGINEERING_RULES.md`) & On-Demand References (`UI_STANDARDS.md`, `RATIO_PROFILES.md`, `TEAM_LEAD_OPTIONAL_GATES.md`):** Global guardrails (DB-first, Git branching, DRY/KISS, Zero Regression, Doc Sync, PowerShell & RTK) live in `ENGINEERING_RULES.md`, while UI/dropdown & AV/EDR-safe mock data standards (`UI_STANDARDS.md`), delegation ratio pushback rules (`RATIO_PROFILES.md`), and Phase 0/5 optional gates live in focused on-demand files so `update` refreshes them cleanly without bloating `GEMINI.md` or `team-lead`.
   - **Deterministic `PreToolUse` Guardrails (`hooks/sdlc-guardrails.mjs`):** Zero-dependency Node.js hook that blocks `git push` to `main`/`master`/`develop`, direct DB CLIs (`sqlcmd`, `sqlite3`, `psql`, `mysql`), and EF Core Code-First migrations (`dotnet ef migrations` / `dotnet ef database update`), with optional fail-closed per-repo opt-out via `.antigravity-sdlc.json` or `AGENTS.md` (git/destructive safety remains non-overridable). Auto-disables safely if `node` is not installed.
 - **Independent RTK Plugin (`plugins/rtk/`):** Standalone 3rd-party token optimizer hook (`rtk hook antigravity`) kept separate so it can be toggled or updated independently.
 - **SDLC v1.5+ Architecture (`team-lead`, `code-explorer`, `ui-prototyper`, `frontend-mobile`, `qa-auditor`):**
@@ -85,7 +85,7 @@ chmod +x install.sh && ./install.sh
   - **Contract Freeze Gate:** Parallel execution is only allowed after Phase 0 DTO contracts are finalized & pass the Ambiguity Gate, capped at **max 2 parallel subagents**.
   - **Conditional Prototype Fidelity & Package Alignment:** Phase 1 remains optional (skipped for backend-only/minor tasks). When a prototype is created (`_prototypes/<feature-slug>.html`), `ui-prototyper` aligns with the project's CSS/icon/chart packages + *Component Mapping Note*, followed by a *Prototype Approval Gate*, 1:1 conversion by `frontend-mobile`, and *Prototype Parity Audit* by `qa-auditor`.
   - **Progressive Model Escalation:** If `qa-auditor` emits `[CRITICAL][ESCALATE_MODEL]` or a `flash` subagent fails on iteration 2+, Team Lead spawns a new subagent with a higher model tier (`flash` → `inherit` → `pro`).
-- **Deterministic Quality & Security Gate (`plugins/antigravity-sdlc/scripts/verify-gate.mjs` + `verify-gate.ps1` wrapper):** Cross-platform Node.js single-source-of-truth gate auto-detecting `.NET` (Core/6–11, MAUI Blazor + unit tests, Legacy `.NET Framework` via `MSBuild`), `Node/SvelteKit` (monorepo-aware `npm run check`/`build`/`test` with Vitest detection), `Python` (`pytest`), plus static security scanners (`gitleaks`, `trivy`, and `semgrep` on Unix/macOS). Bundled inside `antigravity-sdlc` for sandboxed QA agents and mirrored to `~/.gemini/scripts/` by the installer for CLI convenience.
+- **Deterministic Quality & Security Gate (`plugins/antigravity-sdlc/scripts/verify-gate.mjs` + `verify-gate.ps1` wrapper):** Cross-platform Node.js single-source-of-truth gate auto-detecting `.NET` (Core/6–11 `.sln`/`.slnx`, MAUI Blazor + unit tests, Legacy `.NET Framework` via `MSBuild`), `Node/SvelteKit` (monorepo-aware `npm run check`/`build`/`test` with Vitest detection), `Python` (`pytest`), plus static security scanners (`gitleaks`, `trivy`, and `semgrep` on Unix/macOS) alongside `[CRITICAL]` Windows & prototype AV/EDR false-positive guardrails across QA, `.NET`, DevOps, and UI agents. Bundled inside `antigravity-sdlc` for sandboxed QA agents and mirrored to `~/.gemini/scripts/` by the installer for CLI convenience.
 - **Optional Central Memory MCP (`mcp/central_memory_mcp.py` + Qdrant):** Cross-session semantic memory (`BAAI/bge-small-en-v1.5` local CPU embeddings via `fastembed` + 3 Qdrant modes: Local Embedded / Localhost Server / Remote VPS, structural `blueprint_fingerprint` staleness check with `git_tree_hash` fallback), plus an optional auto-reconnecting SSH tunnel for restricted/office networks.
 - **Optional Graphify & `agy-fast` Code-Navigation (`team-lead`, `code-explorer`, `qa-auditor`, `pr-fixer`, `fullstack-engineer`, `dotnet-backend`, `frontend-mobile`):** Zero-overhead intra-repo structural map for `Lane 3 (Full SDLC)` tasks via `Graphify` (`code-explorer` reads `GRAPH_REPORT.md` / reports `Graphify: NOT_FOUND` when missing, prompting `team-lead` to offer copy-ready setup & anti-stale commands `pip install graphifyy`, `/graphify .`, `/graphify . --watch`, `/graphify . --update`, and `graphify hook install`, while `templates/.antigravityignore` excludes heavy raw artifacts), paired with optional **`agy-fast`** plugin batching (`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks` with `<= 8.8 KB` inline cap, **Silent Skip** when absent, and auto-synced `AGENTS.local.md` SDLC guardrail bridge via `install`/`update`).
 - **Modular Installer (Core + 3 Add-ons + OS/Env Preflight Check):** Auto-detects OS & installed tools (e.g., automatically skips `semgrep` on Windows, checks `node` for guardrails), auto-migrates legacy `config/skills/` bundle folders, and persists Add-on selections in `~/.gemini/.addons.json` for `update` & `verify`.
@@ -111,7 +111,7 @@ antigravity-custom-agents/
 │   └── qa-auditor.md           # Core Subagent: Code quality, build, security & parity auditor
 ├── plugins/                    # 2 independent Antigravity plugins
 │   ├── antigravity-sdlc/       # Modular SDLC bundle (skills, rules, PreToolUse guardrails)
-│   │   ├── plugin.json         # Plugin metadata (v2.4.0)
+│   │   ├── plugin.json         # Plugin metadata (v2.4.1)
 │   │   ├── hooks.json          # PreToolUse guardrail hook config (auto-resolved on install)
 │   │   ├── hooks/
 │   │   │   ├── sdlc-guardrails.mjs # Guardrail entrypoint (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
@@ -166,7 +166,7 @@ antigravity-custom-agents/
 │   ├── AGENTS.md               # Project conventions & build/test template
 │   ├── GEMINI.md               # Slim Personal Developer Profile template (installed to ~/.gemini/)
 │   └── agy-fast.AGENTS.local.md# Managed SDLC guardrail bridge for optional agy-fast plugin
-├── bundle.manifest.json        # SSOT bundle manifest (v2.4.0 agents, stack packs, plugin files)
+├── bundle.manifest.json        # SSOT bundle manifest (v2.4.1 agents, stack packs, plugin files)
 ├── AGENTS.md                   # Repo engineering conventions & verification commands (<= 4 KB)
 ├── CHANGELOG.md                # Release history (Keep a Changelog)
 ├── CHEATSHEET.md / .id.md      # Real-world prompt examples (English & Bahasa Indonesia)
@@ -199,7 +199,7 @@ antigravity-custom-agents/
 
 ### Included Plugins (2 Modular Plugins)
 
-1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.4.0):**
+1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.4.1):**
    - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Legacy .NET Framework 4.x / ASP.NET WebForms patterns & static verification (non-SDK `.csproj`, `.designer.cs` sync, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: SvelteKit (Svelte 4 vs Svelte 5 runes) and .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, Windows target builds).

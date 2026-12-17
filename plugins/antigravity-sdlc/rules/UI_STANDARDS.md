@@ -22,3 +22,7 @@ When editing UI in a repo that clearly uses a third-party UI component library (
 - **UX States:** Handle **loading**, **empty**, and **error/validation** states; prevent double-submit during async actions.
 - **Accessibility & Contrast:** Add `aria-label` on icon-only buttons, visible focus rings, form labels, and compliant Light/Dark Mode contrast.
 - **Safe DOM Rendering:** Render dynamic text via `textContent` or framework-escaped bindings; zero raw dynamic `innerHTML` (and in WebForms use `<%: ... %>`/`HtmlEncode`, never raw `<%= %>`).
+
+## 5. AV/EDR-Safe Mock Data (Prototypes & Inline Scripts)
+- **No AV/EDR-Hostile Literals in Inline `<script>` (`[CRITICAL]` in QA):** In `_prototypes/*.html` (and any prototype/demo inline `<script>` blocks), **FORBIDDEN** to embed raw destructive CLI commands, encoded shell execution flags, download-and-execute shell pipes, filesystem path-traversal sequences targeting secret/config files, or dynamic script-execution/ActiveX loader primitives. Such literals trigger endpoint AV/EDR On-Access quarantine on both HTML prototypes and AI `.jsonl` session transcripts.
+- **Sanitized Neutral Placeholders Only:** For security-guardrail demos, audit logs, or terminal simulators, always use descriptive neutral placeholders (e.g., `db-cli-client --action schema-drop`, `[outside-root]/env-secrets`, `git push [force-overwrite] origin main`) instead of live shell or exploit strings.

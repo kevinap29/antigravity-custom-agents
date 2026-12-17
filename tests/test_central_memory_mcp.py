@@ -693,7 +693,7 @@ class RuleConsistencyTests(unittest.TestCase):
             (REPO_ROOT / "plugins" / "antigravity-sdlc" / "plugin.json").read_text(encoding="utf-8")
         )
         plugin_version = plugin_json["version"]
-        self.assertEqual(plugin_version, "2.4.0")
+        self.assertEqual(plugin_version, "2.4.1")
 
         for name in ("README.md", "README.id.md"):
             with self.subTest(file=name):
@@ -1186,6 +1186,135 @@ class RuleConsistencyTests(unittest.TestCase):
         self.assertIn("Estimated Scope", team_lead_text)
         self.assertIn("auto-downgrade", team_lead_text.lower())
         self.assertIn("inline plan", team_lead_text)
+
+    def test_av_edr_hygiene_critical_rules_and_ssot_sync(self) -> None:
+        ui_standards_path = REPO_ROOT / "plugins" / "antigravity-sdlc" / "rules" / "UI_STANDARDS.md"
+        ui_proto_path = REPO_ROOT / "agents" / "ui-prototyper.md"
+        dotnet_skill_path = (
+            REPO_ROOT / "plugins" / "antigravity-sdlc" / "skills" / "dotnet-cqrs-patterns" / "SKILL.md"
+        )
+        dotnet_agent_path = REPO_ROOT / "agents" / "dotnet-backend.md"
+        devops_agent_path = REPO_ROOT / "agents" / "devops-release.md"
+        qa_agent_path = REPO_ROOT / "agents" / "qa-auditor.md"
+
+        # All AV/EDR guardrail markdown files must preserve LF line endings
+        for md_path in (
+            ui_standards_path,
+            ui_proto_path,
+            dotnet_skill_path,
+            dotnet_agent_path,
+            devops_agent_path,
+            qa_agent_path,
+        ):
+            with self.subTest(lf_check=md_path.relative_to(REPO_ROOT).as_posix()):
+                self.assertNotIn(
+                    b"\r\n",
+                    md_path.read_bytes(),
+                    f"{md_path.relative_to(REPO_ROOT).as_posix()} must use LF line endings",
+                )
+
+        ui_text = ui_standards_path.read_text(encoding="utf-8")
+        ui_proto_text = ui_proto_path.read_text(encoding="utf-8")
+        dotnet_skill_text = dotnet_skill_path.read_text(encoding="utf-8")
+        dotnet_text = dotnet_agent_path.read_text(encoding="utf-8")
+        devops_text = devops_agent_path.read_text(encoding="utf-8")
+        qa_text = qa_agent_path.read_text(encoding="utf-8")
+
+        # 1. Prototype HTML / Inline JS AV/EDR-Safe Mock Data ([CRITICAL])
+        for token in (
+            "AV/EDR-Safe Mock Data",
+            "[CRITICAL]",
+            "_prototypes/*.html",
+            "<script>",
+            "db-cli-client --action schema-drop",
+            "[outside-root]/env-secrets",
+            ".jsonl",
+        ):
+            with self.subTest(file="UI_STANDARDS.md", token=token):
+                self.assertIn(token, ui_text)
+
+        for token in ("AV/EDR-Safe Mock Data", "UI_STANDARDS.md", "[CRITICAL]", "<script>"):
+            with self.subTest(file="ui-prototyper.md", token=token):
+                self.assertIn(token, ui_proto_text)
+
+        for token in ("AV/EDR-Safe Mock Data", "UI_STANDARDS.md", "_prototypes/*.html", "[CRITICAL]"):
+            with self.subTest(file="qa-auditor.md", mock_data_token=token):
+                self.assertIn(token, qa_text)
+
+        # 2. Windows AV/EDR-Hostile Behavioral Patterns ([CRITICAL]) & Packaging Hygiene ([WARNING])
+        self.assertLessEqual(
+            len(dotnet_skill_text.splitlines()),
+            120,
+            "dotnet-cqrs-patterns/SKILL.md must remain <= 120 lines",
+        )
+        for token in (
+            "Windows AV/EDR",
+            "[CRITICAL]",
+            "[WARNING]",
+            "conhost.exe --headless",
+            "<Hidden>true</Hidden>",
+            "NtQueryInformationProcess",
+            "OpenProcess",
+            "WinExe",
+            "UseWindowsService()",
+            "EventWaitHandle",
+            "VersionInfo",
+            "PublishSingleFile",
+            "EnableCompressionInSingleFile",
+            "IncludeNativeLibrariesForSelfExtract",
+            "Authenticode",
+        ):
+            with self.subTest(file="dotnet-cqrs-patterns/SKILL.md", token=token):
+                self.assertIn(token, dotnet_skill_text)
+
+        for token in (
+            "[CRITICAL]",
+            "[WARNING]",
+            "conhost.exe --headless",
+            "<Hidden>true</Hidden>",
+            "NtQueryInformationProcess",
+            "OpenProcess",
+            "WinExe",
+            "EventWaitHandle",
+            "VersionInfo",
+            "PublishSingleFile",
+        ):
+            with self.subTest(file="dotnet-backend.md", token=token):
+                self.assertIn(token, dotnet_text)
+        self.assertNotIn("dropdown", dotnet_text.lower())
+
+        for token in (
+            "[CRITICAL]",
+            "[WARNING]",
+            "conhost.exe --headless",
+            "<Hidden>true</Hidden>",
+            "SHA-256",
+            "VersionInfo",
+            "PublishSingleFile",
+            "IncludeNativeLibrariesForSelfExtract",
+            "EnableCompressionInSingleFile",
+            "Authenticode",
+        ):
+            with self.subTest(file="devops-release.md", token=token):
+                self.assertIn(token, devops_text)
+        self.assertNotIn("dropdown", devops_text.lower())
+
+        for token in (
+            "[CRITICAL]",
+            "[WARNING]",
+            "conhost.exe --headless",
+            "<Hidden>true</Hidden>",
+            "NtQueryInformationProcess",
+            "OpenProcess",
+            "WinExe",
+            "EventWaitHandle",
+            "VersionInfo",
+            "PublishSingleFile",
+            "IncludeNativeLibrariesForSelfExtract",
+            "EnableCompressionInSingleFile",
+        ):
+            with self.subTest(file="qa-auditor.md", win_edr_token=token):
+                self.assertIn(token, qa_text)
 
 
 if __name__ == "__main__":

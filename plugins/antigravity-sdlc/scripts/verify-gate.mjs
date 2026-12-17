@@ -59,7 +59,7 @@ function findFilesByPredicate(rootDir, predicate, maxDepth = 3, ignoredDirs = IG
 }
 
 /**
- * Detects .NET projects (.csproj depth <= 3, .sln depth <= 2) and classifies them
+ * Detects .NET projects (.csproj depth <= 3, .sln/.slnx depth <= 2) and classifies them
  * into legacy (.NET Framework v4.x), maui (.NET MAUI with Windows TFM), modern, or none.
  */
 function detectDotnetProjects(targetDir) {
@@ -71,7 +71,10 @@ function detectDotnetProjects(targetDir) {
   );
   const slnFiles = findFilesByPredicate(
     resolvedDir,
-    (_fullPath, name) => name.toLowerCase().endsWith(".sln"),
+    (_fullPath, name) => {
+      const lower = name.toLowerCase();
+      return lower.endsWith(".sln") || lower.endsWith(".slnx");
+    },
     2
   );
 
@@ -126,6 +129,72 @@ function detectDotnetProjects(targetDir) {
     testProjects,
     nonMauiTestProjects,
   };
+}
+
+/**
+ * Selects and deterministically orders .NET solution targets from `.sln`/`.slnx` files.
+ * - Deduplicates same-directory + same-basename `.sln`/`.slnx` pairs (`App.sln` + `App.slnx`):
+ *   keeps `.slnx` when `mode !== "legacy"` and `.sln` when `mode === "legacy"`.
+ * - Preserves distinct-name solutions (`Api.sln` + `Worker.slnx`) in deterministic order.
+ * - Prioritizes `.sln` before `.slnx` when `mode === "legacy"` for MSBuild compatibility.
+ */
+function selectSolutionTargets(slnFiles, mode = "modern") {
+  if (!Array.isArray(slnFiles) || slnFiles.length === 0) {
+    return [];
+  }
+
+  const groups = new Map();
+  const sortedInputs = [...slnFiles].sort((a, b) => a.localeCompare(b));
+
+  for (const filePath of sortedInputs) {
+    const ext = path.extname(filePath);
+    const lowerExt = ext.toLowerCase();
+    const dir = path.dirname(filePath);
+    const stem = path.basename(filePath, ext);
+    const key = `${path.normalize(dir).toLowerCase()}\0${stem.toLowerCase()}`;
+
+    if (!groups.has(key)) {
+      groups.set(key, { sln: null, slnx: null, other: [] });
+    }
+    const group = groups.get(key);
+
+    if (lowerExt === ".sln") {
+      if (!group.sln) group.sln = filePath;
+    } else if (lowerExt === ".slnx") {
+      if (!group.slnx) group.slnx = filePath;
+    } else {
+      group.other.push(filePath);
+    }
+  }
+
+  const selected = [];
+  for (const group of groups.values()) {
+    if (group.sln && group.slnx) {
+      selected.push(mode === "legacy" ? group.sln : group.slnx);
+    } else if (group.sln) {
+      selected.push(group.sln);
+    } else if (group.slnx) {
+      selected.push(group.slnx);
+    }
+    for (const extra of group.other) {
+      selected.push(extra);
+    }
+  }
+
+  if (mode === "legacy") {
+    selected.sort((a, b) => {
+      const aIsSln = a.toLowerCase().endsWith(".sln") ? 0 : 1;
+      const bIsSln = b.toLowerCase().endsWith(".sln") ? 0 : 1;
+      if (aIsSln !== bIsSln) {
+        return aIsSln - bIsSln;
+      }
+      return a.localeCompare(b);
+    });
+  } else {
+    selected.sort((a, b) => a.localeCompare(b));
+  }
+
+  return selected;
 }
 
 /**
@@ -475,7 +544,11 @@ function runVerifyGate(options = {}) {
   if (dotnetInfo.mode === "legacy") {
     const msbuildPath = findMsBuild();
     if (msbuildPath) {
-      const target = dotnetInfo.slnFiles[0] || dotnetInfo.csprojFiles[0];
+      const legacyTargets = selectSolutionTargets(dotnetInfo.slnFiles, dotnetInfo.mode);
+      const target =
+        legacyTargets.find((f) => f.toLowerCase().endsWith(".sln")) ||
+        legacyTargets[0] ||
+        dotnetInfo.csprojFiles[0];
       runStep("MSBuild (.NET Framework)", msbuildPath, [target, "/nologo", "/v:minimal"], resolvedDir);
     } else {
       summary.push(
@@ -506,24 +579,9 @@ function runVerifyGate(options = {}) {
     }
   } else if (dotnetInfo.mode === "modern") {
     if (isCommandAvailable("dotnet")) {
-      if (dotnetInfo.slnFiles.length === 1) {
-        const sln = dotnetInfo.slnFiles[0];
-        const built = runStep(
-          `.NET Build (${path.basename(sln)})`,
-          "dotnet",
-          ["build", sln, "--nologo", "--verbosity", "minimal"],
-          resolvedDir
-        );
-        if (built && dotnetInfo.testProjects.length > 0) {
-          runStep(
-            `.NET Test (${path.basename(sln)})`,
-            "dotnet",
-            ["test", sln, "--no-build", "--nologo", "--verbosity", "minimal"],
-            resolvedDir
-          );
-        }
-      } else if (dotnetInfo.slnFiles.length > 1) {
-        for (const sln of dotnetInfo.slnFiles) {
+      const solutionTargets = selectSolutionTargets(dotnetInfo.slnFiles, dotnetInfo.mode);
+      if (solutionTargets.length > 0) {
+        for (const sln of solutionTargets) {
           const slnName = path.basename(sln);
           const built = runStep(
             `.NET Build (${slnName})`,
@@ -729,6 +787,7 @@ export {
   IGNORED_DIRS,
   findFilesByPredicate,
   detectDotnetProjects,
+  selectSolutionTargets,
   detectNodeProjects,
   detectExtraStacks,
   loadCustomVerifyCommands,

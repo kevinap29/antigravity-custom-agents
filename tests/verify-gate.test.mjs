@@ -13,6 +13,7 @@ import {
   loadCustomVerifyCommands,
   parseArgs,
   runVerifyGate,
+  selectSolutionTargets,
 } from "../plugins/antigravity-sdlc/scripts/verify-gate.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -236,6 +237,121 @@ test("detectDotnetProjects classifies Modern .NET, Multi-SLN, MAUI Windows TFM, 
     assert.equal(info.mode, "legacy");
     assert.equal(info.isLegacyFramework, true);
     assert.equal(info.slnFiles.length, 1);
+  });
+});
+
+test("detectDotnetProjects supports .slnx and mixed .sln/.slnx solutions", () => {
+  // 1. Single .slnx Modern .NET 10 (e.g., Haspra.slnx + app + tests)
+  withTempDir((tmpDir) => {
+    writeFile(tmpDir, "Haspra.slnx", "<Solution><Project Path=\"src/Haspra/Haspra.csproj\" /></Solution>");
+    writeFile(
+      tmpDir,
+      "src/Haspra/Haspra.csproj",
+      "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"
+    );
+    writeFile(
+      tmpDir,
+      "tests/Haspra.Tests/Haspra.Tests.csproj",
+      "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"
+    );
+
+    const info = detectDotnetProjects(tmpDir);
+    assert.equal(info.mode, "modern");
+    assert.equal(info.slnFiles.length, 1);
+    assert.ok(info.slnFiles[0].endsWith("Haspra.slnx"));
+    assert.equal(info.csprojFiles.length, 2);
+    assert.equal(info.testProjects.length, 1);
+    assert.deepEqual(selectSolutionTargets(info.slnFiles, info.mode), info.slnFiles);
+  });
+
+  // 2. Mixed distinct-name .sln + .slnx -> both detected and preserved in modern mode
+  withTempDir((tmpDir) => {
+    writeFile(tmpDir, "Api.sln", "");
+    writeFile(tmpDir, "Worker.slnx", "<Solution />");
+    writeFile(
+      tmpDir,
+      "src/Api/Api.csproj",
+      "<Project Sdk=\"Microsoft.NET.Sdk.Web\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"
+    );
+
+    const info = detectDotnetProjects(tmpDir);
+    assert.equal(info.mode, "modern");
+    assert.equal(info.slnFiles.length, 2);
+    const targets = selectSolutionTargets(info.slnFiles, "modern");
+    assert.equal(targets.length, 2);
+    assert.deepEqual(
+      targets.map((f) => path.basename(f)),
+      ["Api.sln", "Worker.slnx"]
+    );
+  });
+
+  // 3. Case-insensitive .SLNX extension
+  withTempDir((tmpDir) => {
+    writeFile(tmpDir, "Service.SLNX", "<Solution />");
+    writeFile(
+      tmpDir,
+      "src/Service/Service.csproj",
+      "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"
+    );
+
+    const info = detectDotnetProjects(tmpDir);
+    assert.equal(info.mode, "modern");
+    assert.equal(info.slnFiles.length, 1);
+    assert.ok(info.slnFiles[0].endsWith("Service.SLNX"));
+  });
+});
+
+test("selectSolutionTargets deduplicates same-dir same-stem .sln/.slnx pairs and prioritizes .sln in legacy mode", () => {
+  assert.deepEqual(selectSolutionTargets([], "modern"), []);
+
+  // 1. Dual same-dir same-stem: App.sln + App.slnx
+  withTempDir((tmpDir) => {
+    const slnPath = writeFile(tmpDir, "App.sln", "");
+    const slnxPath = writeFile(tmpDir, "App.slnx", "<Solution />");
+    writeFile(
+      tmpDir,
+      "src/App/App.csproj",
+      "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>"
+    );
+
+    const info = detectDotnetProjects(tmpDir);
+    assert.equal(info.mode, "modern");
+    assert.equal(info.slnFiles.length, 2);
+
+    assert.deepEqual(selectSolutionTargets(info.slnFiles, "modern"), [slnxPath]);
+    assert.deepEqual(selectSolutionTargets(info.slnFiles, "legacy"), [slnPath]);
+  });
+
+  // 2. Same stem in different directories must both be preserved
+  withTempDir((tmpDir) => {
+    const slnA = writeFile(tmpDir, "serviceA/App.sln", "");
+    const slnxB = writeFile(tmpDir, "serviceB/App.slnx", "<Solution />");
+    const targets = selectSolutionTargets([slnxB, slnA], "modern");
+    assert.deepEqual(targets, [slnA, slnxB]);
+  });
+
+  // 3. Legacy .NET Framework with distinct .sln + .slnx prioritizes .sln ahead of .slnx
+  withTempDir((tmpDir) => {
+    const otherSlnx = writeFile(tmpDir, "AlphaOther.slnx", "<Solution />");
+    const legacySln = writeFile(tmpDir, "Legacy.sln", "");
+    writeFile(
+      tmpDir,
+      "Legacy/Legacy.csproj",
+      `<Project ToolsVersion="15.0">
+        <PropertyGroup>
+          <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+        </PropertyGroup>
+      </Project>`
+    );
+
+    const info = detectDotnetProjects(tmpDir);
+    assert.equal(info.mode, "legacy");
+    assert.equal(info.isLegacyFramework, true);
+    assert.equal(info.slnFiles.length, 2);
+
+    const legacyTargets = selectSolutionTargets(info.slnFiles, "legacy");
+    assert.deepEqual(legacyTargets, [legacySln, otherSlnx]);
+    assert.ok(legacyTargets[0].endsWith("Legacy.sln"));
   });
 });
 

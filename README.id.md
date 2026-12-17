@@ -77,7 +77,7 @@ chmod +x install.sh && ./install.sh
 - **11 Custom Agents Terstruktur (7 Core + 4 Stack Packs):** Terdiri dari 2 Main Agent (`team-lead` & `pr-fixer`), 5 Core Subagent (termasuk read-only `code-explorer` di `flash` dan generalist `fullstack-engineer`), plus 4 Stack Add-on Specialist opsional (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`).
 - **Plugin Modular `antigravity-sdlc` (`plugins/antigravity-sdlc/`):**
   - **5 Core Domain Skills Terbundel (`skills/`):** Pola footgun siap pakai (`dotnet-webforms-patterns`, `frontend-mobile-patterns`, `portainer-harbor-deploy`, `dotnet-cqrs-patterns`, `db-sql-patterns`) selalu ikut di Core agar `fullstack-engineer` tetap punya guardrail saat specialist add-on belum diinstal.
-  - **Engineering Rules Auto-Update (`rules/ENGINEERING_RULES.md`) & Referensi On-Demand (`UI_STANDARDS.md`, `RATIO_PROFILES.md`, `TEAM_LEAD_OPTIONAL_GATES.md`):** Aturan global (DB-first, Git branching, DRY/KISS, Zero Regression, Doc Sync, PowerShell & RTK) berada di `ENGINEERING_RULES.md`, sedangkan standar UI/dropdown (`UI_STANDARDS.md`), aturan pushback rasio (`RATIO_PROFILES.md`), dan gate opsional Phase 0/5 berada di file on-demand agar `update` menyinkronkannya tanpa membebani `GEMINI.md` atau `team-lead`.
+  - **Engineering Rules Auto-Update (`rules/ENGINEERING_RULES.md`) & Referensi On-Demand (`UI_STANDARDS.md`, `RATIO_PROFILES.md`, `TEAM_LEAD_OPTIONAL_GATES.md`):** Aturan global (DB-first, Git branching, DRY/KISS, Zero Regression, Doc Sync, PowerShell & RTK) berada di `ENGINEERING_RULES.md`, sedangkan standar UI/dropdown & mock data aman AV/EDR (`UI_STANDARDS.md`), aturan pushback rasio (`RATIO_PROFILES.md`), dan gate opsional Phase 0/5 berada di file on-demand agar `update` menyinkronkannya tanpa membebani `GEMINI.md` atau `team-lead`.
   - **Deterministic `PreToolUse` Guardrails (`hooks/sdlc-guardrails.mjs`):** Hook Node.js zero-dependency yang memblokir `git push` ke `main`/`master`/`develop`, eksekusi langsung CLI DB (`sqlcmd`, `sqlite3`, `psql`, `mysql`), dan migrasi EF Core Code-First (`dotnet ef migrations` / `dotnet ef database update`), dengan opsi opt-out per-repo yang fail-closed via `.antigravity-sdlc.json` atau `AGENTS.md` (proteksi git/destruktif tetap tidak bisa di-override). Otomatis dinonaktifkan dengan aman jika `node` belum terpasang.
 - **Plugin RTK Independen (`plugins/rtk/`):** Plugin 3rd-party penghemat token (`rtk hook antigravity`) dipisahkan agar bisa diaktifkan/update secara independen.
 - **Arsitektur SDLC v1.5+ (`team-lead`, `code-explorer`, `ui-prototyper`, `frontend-mobile`, `qa-auditor`):**
@@ -85,7 +85,7 @@ chmod +x install.sh && ./install.sh
   - **Contract Freeze Gate:** Eksekusi paralel hanya diizinkan setelah kontrak DTO Phase 0 matang & lolos Ambiguity Gate, dengan batas **maksimal 2 subagent paralel**.
   - **Conditional Prototype Fidelity & Package Alignment:** Phase 1 tetap opsional (skip untuk backend-only/minor task). Namun jika prototype dibuat (`_prototypes/<feature-slug>.html`), `ui-prototyper` menyamakan CSS/icon/chart package proyek + *Component Mapping Note*, diikuti *Prototype Approval Gate*, konversi 1:1 oleh `frontend-mobile`, dan *Prototype Parity Audit* oleh `qa-auditor`.
   - **Progressive Model Escalation:** Jika `qa-auditor` memberi tag `[CRITICAL][ESCALATE_MODEL]` atau gagal di iterasi ke-2 pada model `flash`, Team Lead otomatis men-spawn subagent baru dengan kelas model lebih tinggi (`flash` → `inherit` → `pro`).
-- **Deterministic Quality & Security Gate (`plugins/antigravity-sdlc/scripts/verify-gate.mjs` + wrapper `verify-gate.ps1`):** Single source of truth lintas-platform (Node.js) untuk auto-detect `.NET` (Core/6–11, MAUI Blazor + unit tests, Legacy `.NET Framework` via `MSBuild`), `Node/SvelteKit` (monorepo-aware `npm run check`/`build`/`test` dengan deteksi Vitest), `Python` (`pytest`), serta static security scanner (`gitleaks`, `trivy`, dan `semgrep` di Unix/macOS). Dibundel dalam `antigravity-sdlc` agar bisa diakses agent QA di sandbox dan otomatis di-mirror oleh installer ke `~/.gemini/scripts/` untuk pemakaian CLI.
+- **Deterministic Quality & Security Gate (`plugins/antigravity-sdlc/scripts/verify-gate.mjs` + wrapper `verify-gate.ps1`):** Single source of truth lintas-platform (Node.js) untuk auto-detect `.NET` (Core/6–11 `.sln`/`.slnx`, MAUI Blazor + unit tests, Legacy `.NET Framework` via `MSBuild`), `Node/SvelteKit` (monorepo-aware `npm run check`/`build`/`test` dengan deteksi Vitest), `Python` (`pytest`), serta static security scanner (`gitleaks`, `trivy`, dan `semgrep` di Unix/macOS) dilengkapi guardrail `[CRITICAL]` anti false-positive AV/EDR untuk Windows & prototype pada agent QA, `.NET`, DevOps, dan UI. Dibundel dalam `antigravity-sdlc` agar bisa diakses agent QA di sandbox dan otomatis di-mirror oleh installer ke `~/.gemini/scripts/` untuk pemakaian CLI.
 - **Central Memory MCP Opsional (`mcp/central_memory_mcp.py` + Qdrant):** Memori semantik lintas sesi (`BAAI/bge-small-en-v1.5` via `fastembed` lokal CPU + Qdrant 3 mode: Local Embedded / Localhost Server / Remote VPS, pengecekan staleness struktural `blueprint_fingerprint` dengan fallback `git_tree_hash`), lengkap dengan auto-reconnecting SSH tunnel opsional untuk jaringan kantor/restricted.
 - **Graphify & Code-Navigation `agy-fast` Opsional (`team-lead`, `code-explorer`, `qa-auditor`, `pr-fixer`, `fullstack-engineer`, `dotnet-backend`, `frontend-mobile`):** Peta struktur kode intra-repo untuk task `Lane 3 (Full SDLC)` lewat `Graphify` (`code-explorer` membaca `GRAPH_REPORT.md` / melaporkan `Graphify: NOT_FOUND` bila belum ada sehingga `team-lead` menawarkan perintah setup & anti-stale `pip install graphifyy`, `/graphify .`, `/graphify . --watch`, `/graphify . --update`, dan `graphify hook install`, sementara `templates/.antigravityignore` mengabaikan artefak berat), dipadukan dengan plugin opsional **`agy-fast`** (`batch_search`, `quick_outline`, `read_slices`, `apply_edits`, `run_checks` dengan batas inline `<= 8.8 KB`, **Silent Skip** saat tidak terpasang, serta auto-sync guardrail bridge `AGENTS.local.md` lewat `install`/`update`).
 - **Modular Installer (Core + 3 Add-ons + OS/Env Preflight Check):** Otomatis mengecek OS & tool terpasang (mis. otomatis skip `semgrep` di Windows, cek `node` untuk guardrails), migrasi otomatis folder lama `config/skills/`, serta menyimpan pilihan Add-on di `~/.gemini/.addons.json` untuk `update` & `verify`.
@@ -111,7 +111,7 @@ antigravity-custom-agents/
 │   └── qa-auditor.md           # Core Subagent: Auditor kualitas kode, build, security & parity
 ├── plugins/                    # 2 plugin Antigravity independen
 │   ├── antigravity-sdlc/       # Bundle SDLC modular (skills, rules, PreToolUse guardrails)
-│   │   ├── plugin.json         # Metadata plugin (v2.4.0)
+│   │   ├── plugin.json         # Metadata plugin (v2.4.1)
 │   │   ├── hooks.json          # Konfigurasi hook PreToolUse (path di-resolve saat install)
 │   │   ├── hooks/
 │   │   │   ├── sdlc-guardrails.mjs # Entrypoint guardrail (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
@@ -166,7 +166,7 @@ antigravity-custom-agents/
 │   ├── AGENTS.md               # Template instruksi & konvensi proyek
 │   ├── GEMINI.md               # Template Personal Developer Profile (dipasang ke ~/.gemini/)
 │   └── agy-fast.AGENTS.local.md# Guardrail bridge SDLC terkelola untuk plugin opsional agy-fast
-├── bundle.manifest.json        # Manifest SSOT bundle (v2.4.0 agent, stack packs, file plugin)
+├── bundle.manifest.json        # Manifest SSOT bundle (v2.4.1 agent, stack packs, file plugin)
 ├── AGENTS.md                   # Konvensi engineering & perintah verifikasi repo (<= 4 KB)
 ├── CHANGELOG.md                # Riwayat rilis (Keep a Changelog)
 ├── CHEATSHEET.md / .id.md      # Contoh prompt nyata (English & Bahasa Indonesia)
@@ -199,7 +199,7 @@ antigravity-custom-agents/
 
 ### Daftar Plugin (2 Plugin Modular)
 
-1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.4.0):**
+1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.4.1):**
    - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Pola implementasi & verifikasi statis proyek legacy .NET Framework 4.x / ASP.NET WebForms (`.csproj` non-SDK, sinkronisasi `.designer.cs`, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: Panduan implementasi SvelteKit (Svelte 4 vs Svelte 5 runes) dan .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, target build).
