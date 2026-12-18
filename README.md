@@ -10,6 +10,8 @@
 [![Database](https://img.shields.io/badge/Database-SQLite%20%7C%20SQL%20Server-003B57?style=flat-square&logo=sqlite)](https://www.sqlite.org/)
 [![RTK](https://img.shields.io/badge/RTK-Token%20Optimizer-10B981?style=flat-square)](https://github.com/rtk-ai/rtk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/kevinap29)
+[![Trakteer](https://img.shields.io/badge/Trakteer-Support%20Indonesia-BE1E2D)](https://trakteer.id/kevinap29)
 
 Ready-to-use collection of **11 Custom Agents** (7 Core + 4 optional Stack Add-on packs), **2 Modular Plugins (`antigravity-sdlc` bundle + `rtk` Token Optimizer)**, **Deterministic Quality/Security Gate**, **Optional Central Memory MCP (Qdrant)**, **Cross-IDE Exporter**, and a **Slim Personal Developer Profile (`GEMINI.md`)** for **Antigravity / Gemini CLI**. Designed for full-stack SDLC workflows (.NET Core/CQRS, Legacy ASP.NET WebForms, SvelteKit, .NET MAUI Hybrid Blazor, SQLite/SQL Server, general ecosystems via `fullstack-engineer`, and Docker/Portainer/Harbor VPS).
 
@@ -466,3 +468,12 @@ All code-navigation tools use **Silent Skip** when absent from `<mcp_servers>`, 
   Run `sed -i 's/\r$//' install.sh` or invoke via `bash install.sh`.
 - **I already have a personal `GEMINI.md`:**
   The installer never blindly overwrites it—you can choose backup + `overwrite`, backup + `merge`, or `skip`.
+
+---
+
+## ❤️ Support
+
+Antigravity Custom Agents is free and open-source under the [MIT License](LICENSE). If this bundle saves you time or streamlines your AI-assisted workflows, consider supporting ongoing development and maintenance across my open-source projects:
+
+- **Global (PayPal / Cards):** [Support on Ko-fi](https://ko-fi.com/kevinap29)
+- **Indonesia (QRIS / GoPay / OVO / DANA):** [Traktir Kopi di Trakteer](https://trakteer.id/kevinap29)

@@ -10,6 +10,8 @@
 [![Database](https://img.shields.io/badge/Database-SQLite%20%7C%20SQL%20Server-003B57?style=flat-square&logo=sqlite)](https://www.sqlite.org/)
 [![RTK](https://img.shields.io/badge/RTK-Token%20Optimizer-10B981?style=flat-square)](https://github.com/rtk-ai/rtk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/kevinap29)
+[![Trakteer](https://img.shields.io/badge/Trakteer-Support%20Indonesia-BE1E2D)](https://trakteer.id/kevinap29)
 
 Koleksi siap pakai berisi **11 Custom Agents** (7 Core + 4 Stack Add-on packs opsional), **2 Plugin Modular (`antigravity-sdlc` bundle + `rtk` Token Optimizer)**, **Deterministic Quality/Security Gate**, **Central Memory MCP Opsional (Qdrant)**, **Exporter Lintas IDE**, dan **Personal Developer Profile ramping (`GEMINI.md`)** untuk **Antigravity / Gemini CLI**. Dirancang untuk alur kerja SDLC full-stack (.NET Core/CQRS, Legacy ASP.NET WebForms, SvelteKit, .NET MAUI Hybrid Blazor, SQLite/SQL Server, ekosistem umum via `fullstack-engineer`, hingga Docker/Portainer/Harbor VPS).
 
@@ -469,3 +471,12 @@ Seluruh tool navigasi kode memakai **Silent Skip** bila tidak ada di `<mcp_serve
   Jalankan `sed -i 's/\r$//' install.sh` atau `bash install.sh`.
 - **Saya sudah punya `GEMINI.md` pribadi:**
   Installer tidak langsung menimpa `GEMINI.md` Anda—skrip menanyakan apakah ingin backup + `overwrite`, backup + `merge`, atau `skip`.
+
+---
+
+## ❤️ Dukungan
+
+Antigravity Custom Agents gratis dan open-source di bawah [Lisensi MIT](LICENSE). Jika koleksi agent dan plugin ini membantu menghemat waktu atau merapikan alur kerja pengembangan Anda, Anda dapat mendukung pengembangan dan pemeliharaan proyek open-source ini:
+
+- **Global (PayPal / Kartu):** [Support di Ko-fi](https://ko-fi.com/kevinap29)
+- **Indonesia (QRIS / GoPay / OVO / DANA):** [Traktir Kopi di Trakteer](https://trakteer.id/kevinap29)
