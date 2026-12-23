@@ -248,9 +248,9 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "install.ps1 (-WithMemory -QdrantMode Remote -WithTunnel) failed with exit code $LASTEXITCODE" }
 
             $tunnelScript = Join-Path $tmpHomeTunnel ".gemini\scripts\qdrant-tunnel.ps1"
-            $tunnelVbs = Join-Path $tmpHomeTunnel ".gemini\scripts\qdrant-tunnel-hidden.vbs"
+            $legacyTunnelVbs = Join-Path $tmpHomeTunnel ".gemini\scripts\qdrant-tunnel-hidden.vbs"
             if (-not (Test-Path -LiteralPath $tunnelScript)) { throw "Missing $tunnelScript" }
-            if (-not (Test-Path -LiteralPath $tunnelVbs)) { throw "Missing $tunnelVbs" }
+            if (Test-Path -LiteralPath $legacyTunnelVbs) { throw "Unexpected legacy VBS launcher $legacyTunnelVbs" }
 
             .\verify.ps1
             if ($LASTEXITCODE -ne 0) { throw "verify.ps1 (Add-on B+C) failed with exit code $LASTEXITCODE" }

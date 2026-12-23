@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-24
+
+### Security
+- Hardened `customVerifyCommands` execution in `plugins/antigravity-sdlc/scripts/verify-gate.mjs` with a strict bare-executable allowlist (`dotnet`, `npm`, `node`, `python`/`python3`, `pytest`, `go`, `cargo`, `composer`, `mvn`, `gradle`, `php`, `tsc`, `eslint`, `vitest`, `ruff`, `mypy`), inline-eval / attached short-flag / MSBuild response-file & target-override blocking, repository-contained `cwd` & script-path validation (including relative and dangling symlink escapes via `realpathSync`), synchronous `sdlc-guardrails.mjs` hook validation across all 3 install layouts, and a `--no-custom-commands` CLI flag for remote/untrusted runners.
+- Pinned the Add-on B (`Localhost`) Qdrant binary installer in `scripts/cli.mjs` to `QDRANT_PINNED_VERSION = "v1.21.0"` with an immutable repository-pinned `QDRANT_PINNED_SHA256` table (5 OS/Arch assets), strict HTTPS host allowlisting per redirect hop, bounded downloads (150 MiB max), constant-time fail-closed SHA-256 verification (`crypto.timingSafeEqual`) prior to extraction, Zip-Slip / tar path-traversal protection in isolated staging directories, atomic binary swap, and optional `ANTIGRAVITY_QDRANT_VERSION` / `ANTIGRAVITY_QDRANT_SHA256` overrides.
+
+### Removed
+- Removed the Windows AV/EDR-hostile VBScript hidden launcher (`scripts/qdrant-tunnel-hidden.vbs`) from Add-on C, installer verification, CI workflow (`.github/workflows/verify.yml`), bilingual i18n catalog (`scripts/i18n.catalog.json`), and documentation (`README.md`, `README.id.md`, `AGENTS.md`). Both `install` (`--with-tunnel`) and `uninstall` in `scripts/cli.mjs` now proactively clean up any pre-existing legacy `qdrant-tunnel-hidden.vbs` file.
+
+### Changed
+- Updated `scripts/qdrant-tunnel.ps1` with a `Write-TunnelLog` helper that gracefully falls back to `stderr` when `qdrant-tunnel.log` is locked by another active tunnel instance, and updated Windows Task Scheduler guidance to invoke `pwsh.exe`/`powershell.exe` or `ssh.exe` directly.
+- Added comprehensive security regression tests in `tests/verify-gate.test.mjs` and `tests/cli.test.mjs` covering `customVerifyCommands` allowlist/bypass attempts, `--no-custom-commands`, legacy `.vbs` cleanup, and Qdrant `v1.21.0` SHA-256 verification (fail-closed on mismatch, missing digest, and untrusted redirects).
+- Bumped `bundle.manifest.json` (`bundleVersion`) and `plugins/antigravity-sdlc/plugin.json` (`version`) from `2.4.1` to `2.5.0`, and synced `README.md`, `README.id.md`, and `tests/test_central_memory_mcp.py`.
+
 ## [2.4.1] - 2026-12-17
 
 ### Added

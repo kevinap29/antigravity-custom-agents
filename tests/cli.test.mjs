@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,12 +13,20 @@ import {
   ALL_STACKS,
   CORE_AGENTS,
   EXPECTED_SDLC_FILES,
+  QDRANT_PINNED_SHA256,
+  QDRANT_PINNED_VERSION,
   STACK_PACKS,
+  assertTrustedDownloadUrl,
   createTranslator,
   formatPrompt,
   loadCatalog,
+  parseSha256Sums,
   parseStacks,
+  resolveQdrantAsset,
+  resolveQdrantVersion,
   runCli,
+  tryDownloadQdrantBinary,
+  verifyFileSha256,
 } from "../scripts/cli.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -524,6 +533,10 @@ test("cli.mjs Add-on B (local & localhost) and Add-on C (remote + tunnel) instal
   // 3. Add-on B (remote) + Add-on C (--with-tunnel)
   withTempHome((tmpHome) => {
     const geminiDir = path.join(tmpHome, ".gemini");
+    const legacyVbsPath = path.join(geminiDir, "scripts", "qdrant-tunnel-hidden.vbs");
+    fs.mkdirSync(path.dirname(legacyVbsPath), { recursive: true });
+    fs.writeFileSync(legacyVbsPath, "' legacy launcher\n", "utf8");
+
     const res = runCliSubprocess(
       [
         "install",
@@ -543,16 +556,18 @@ test("cli.mjs Add-on B (local & localhost) and Add-on C (remote + tunnel) instal
     if (process.platform === "win32") {
       assert.equal(addons.sshTunnel, true);
       assert.ok(fs.existsSync(path.join(geminiDir, "scripts", "qdrant-tunnel.ps1")));
-      assert.ok(fs.existsSync(path.join(geminiDir, "scripts", "qdrant-tunnel-hidden.vbs")));
+      assert.equal(fs.existsSync(legacyVbsPath), false);
     }
 
     const vRes = runCliSubprocess(["verify"], { ANTIGRAVITY_HOME: tmpHome });
     assert.equal(vRes.status, 0, vRes.stderr || vRes.stdout);
 
+    // Seed legacy VBS again to ensure uninstall also removes pre-existing legacy launchers
+    fs.writeFileSync(legacyVbsPath, "' legacy launcher\n", "utf8");
     const uRes = runCliSubprocess(["uninstall"], { ANTIGRAVITY_HOME: tmpHome });
     assert.equal(uRes.status, 0, uRes.stderr || uRes.stdout);
     assert.equal(fs.existsSync(path.join(geminiDir, "scripts", "qdrant-tunnel.ps1")), false);
-    assert.equal(fs.existsSync(path.join(geminiDir, "scripts", "qdrant-tunnel-hidden.vbs")), false);
+    assert.equal(fs.existsSync(legacyVbsPath), false);
   });
 });
 
@@ -782,5 +797,243 @@ test("cli.mjs agy-fast guardrail bridge: verify emits non-failing WARN when agy-
       verifyOut.some((l) => l.includes("[WARN]") && l.includes("AGENTS.local.md")),
       `Expected [WARN] mentioning AGENTS.local.md, got:\n${verifyOut.join("\n")}`
     );
+  });
+});
+
+test("Qdrant download helpers pin version, enforce HTTPS host allowlist, parse SHA256SUMS, and verify SHA-256", () => {
+  assert.match(QDRANT_PINNED_VERSION, /^v\d+\.\d+\.\d+$/);
+  assert.equal(QDRANT_PINNED_VERSION, "v1.21.0");
+  assert.equal(Object.keys(QDRANT_PINNED_SHA256).length, 5);
+  for (const [assetName, digest] of Object.entries(QDRANT_PINNED_SHA256)) {
+    assert.match(digest, /^[0-9a-f]{64}$/, `Expected valid 64-hex SHA-256 for ${assetName}`);
+  }
+  assert.equal(resolveQdrantVersion({}), QDRANT_PINNED_VERSION);
+  assert.equal(resolveQdrantVersion({ ANTIGRAVITY_QDRANT_VERSION: "v1.22.0" }), "v1.22.0");
+  assert.throws(
+    () => resolveQdrantVersion({ ANTIGRAVITY_QDRANT_VERSION: "latest" }),
+    /Invalid ANTIGRAVITY_QDRANT_VERSION/
+  );
+  assert.throws(
+    () => resolveQdrantVersion({ ANTIGRAVITY_QDRANT_VERSION: "../evil" }),
+    /Invalid ANTIGRAVITY_QDRANT_VERSION/
+  );
+
+  const winAsset = resolveQdrantAsset({ isWindows: true, arch: "x64", version: QDRANT_PINNED_VERSION });
+  assert.equal(winAsset.assetName, "qdrant-x86_64-pc-windows-msvc.zip");
+  assert.equal(
+    winAsset.downloadUrl,
+    `https://github.com/qdrant/qdrant/releases/download/${QDRANT_PINNED_VERSION}/qdrant-x86_64-pc-windows-msvc.zip`
+  );
+  assert.equal(
+    winAsset.releaseApiUrl,
+    `https://api.github.com/repos/qdrant/qdrant/releases/tags/${QDRANT_PINNED_VERSION}`
+  );
+  assert.equal(resolveQdrantAsset({ isWindows: true, arch: "arm64" }), null);
+
+  assert.equal(
+    assertTrustedDownloadUrl(`https://api.github.com/repos/qdrant/qdrant/releases/tags/${QDRANT_PINNED_VERSION}`, "api"),
+    `https://api.github.com/repos/qdrant/qdrant/releases/tags/${QDRANT_PINNED_VERSION}`
+  );
+  assert.equal(
+    assertTrustedDownloadUrl("https://objects.githubusercontent.com/github-production-release-asset/123", "download"),
+    "https://objects.githubusercontent.com/github-production-release-asset/123"
+  );
+  assert.throws(() => assertTrustedDownloadUrl("http://github.com/qdrant/qdrant", "download"), /HTTPS required/i);
+  assert.throws(() => assertTrustedDownloadUrl("https://evil.example.com/qdrant.zip", "download"), /Untrusted host/i);
+  assert.throws(() => assertTrustedDownloadUrl("https://user:pass@github.com/qdrant.zip", "download"), /credentials/i);
+  assert.throws(() => assertTrustedDownloadUrl("https://github.com:8443/qdrant.zip", "download"), /Non-standard port/i);
+
+  const sampleHash = "a".repeat(64);
+  assert.equal(parseSha256Sums(`${sampleHash}  qdrant-x86_64-pc-windows-msvc.zip\n`, "qdrant-x86_64-pc-windows-msvc.zip"), sampleHash);
+  assert.equal(parseSha256Sums(`${sampleHash} *./qdrant-x86_64-unknown-linux-gnu.tar.gz\n`, "qdrant-x86_64-unknown-linux-gnu.tar.gz"), sampleHash);
+  assert.equal(parseSha256Sums(`${sampleHash}\n`, "qdrant-x86_64-pc-windows-msvc.zip"), sampleHash);
+  assert.equal(parseSha256Sums(`${"b".repeat(64)}  other.zip\n`, "qdrant-x86_64-pc-windows-msvc.zip"), null);
+
+  withTempHome((tmpDir) => {
+    const sampleFile = path.join(tmpDir, "archive.bin");
+    const payload = Buffer.from("qdrant-test-payload", "utf8");
+    fs.writeFileSync(sampleFile, payload);
+    const expected = crypto.createHash("sha256").update(payload).digest("hex");
+
+    const okRes = verifyFileSha256(sampleFile, expected);
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.actual, expected);
+
+    const badRes = verifyFileSha256(sampleFile, "0".repeat(64));
+    assert.equal(badRes.ok, false);
+    assert.equal(badRes.actual, expected);
+
+    assert.throws(() => verifyFileSha256(sampleFile, "not-a-hex-hash"), /64-character hex/i);
+  });
+});
+
+test("tryDownloadQdrantBinary verifies SHA-256 before extracting and fails closed on mismatch or missing digest", async () => {
+  const catalog = loadCatalog();
+  const t = createTranslator(catalog, "en", true);
+  const overrideVersion = "v1.22.0";
+
+  // 1. Default pinned version uses static QDRANT_PINNED_SHA256 directly (no GitHub API call) and rejects tampered archive
+  await withTempHome(async (tmpHome) => {
+    const binDir = path.join(tmpHome, ".gemini", "bin");
+    const tamperedBytes = Buffer.from("tampered-default-pin-bytes", "utf8");
+    const requestedUrls = [];
+    const logs = [];
+    let extractedCount = 0;
+
+    const fakePinnedFetch = async (url) => {
+      requestedUrls.push(url);
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-length": String(tamperedBytes.length) }),
+        arrayBuffer: async () => tamperedBytes,
+      };
+    };
+
+    const res = await tryDownloadQdrantBinary({
+      paths: { binDir },
+      isWindows: true,
+      arch: "x64",
+      t,
+      env: {},
+      writeOut: (l) => logs.push(l),
+      fetchImpl: fakePinnedFetch,
+      extractImpl: () => {
+        extractedCount++;
+      },
+    });
+
+    assert.equal(res.ok, false);
+    assert.equal(res.reason, "sha256_mismatch");
+    assert.equal(res.expected, QDRANT_PINNED_SHA256["qdrant-x86_64-pc-windows-msvc.zip"]);
+    assert.equal(extractedCount, 0, "Extraction must NEVER run on SHA-256 mismatch");
+    assert.equal(requestedUrls.length, 1);
+    assert.equal(
+      requestedUrls[0],
+      `https://github.com/qdrant/qdrant/releases/download/${QDRANT_PINNED_VERSION}/qdrant-x86_64-pc-windows-msvc.zip`
+    );
+    assert.equal(fs.existsSync(path.join(binDir, "qdrant.exe")), false);
+  });
+
+  // 2. Success path with version override: release API provides sha256 digest, download matches, staging extracts binary
+  await withTempHome(async (tmpHome) => {
+    const binDir = path.join(tmpHome, ".gemini", "bin");
+    const archiveBytes = Buffer.from("fake-verified-zip-bytes", "utf8");
+    const validSha = crypto.createHash("sha256").update(archiveBytes).digest("hex");
+    const logs = [];
+    let extractedCount = 0;
+
+    const fakeFetch = async (url) => {
+      if (url.startsWith("https://api.github.com/")) {
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers({ "content-type": "application/json" }),
+          arrayBuffer: async () =>
+            Buffer.from(
+              JSON.stringify({
+                assets: [
+                  {
+                    name: "qdrant-x86_64-pc-windows-msvc.zip",
+                    browser_download_url: `https://github.com/qdrant/qdrant/releases/download/${overrideVersion}/qdrant-x86_64-pc-windows-msvc.zip`,
+                    digest: `sha256:${validSha}`,
+                  },
+                ],
+              }),
+              "utf8"
+            ),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-length": String(archiveBytes.length) }),
+        arrayBuffer: async () => archiveBytes,
+      };
+    };
+
+    const res = await tryDownloadQdrantBinary({
+      paths: { binDir },
+      isWindows: true,
+      arch: "x64",
+      t,
+      env: { ANTIGRAVITY_QDRANT_VERSION: overrideVersion },
+      writeOut: (l) => logs.push(l),
+      fetchImpl: fakeFetch,
+      extractImpl: ({ stagingDir, binaryName }) => {
+        extractedCount++;
+        fs.writeFileSync(path.join(stagingDir, binaryName), "MZ-FAKE-QDRANT", "utf8");
+      },
+    });
+
+    assert.equal(res.ok, true, logs.join("\n"));
+    assert.equal(extractedCount, 1);
+    assert.equal(fs.existsSync(path.join(binDir, "qdrant.exe")), true);
+    assert.ok(logs.some((l) => l.includes("SHA-256 verified")));
+  });
+
+  // 3. Fail-closed on missing SHA-256 digest & untrusted redirect host
+  await withTempHome(async (tmpHome) => {
+    const binDir = path.join(tmpHome, ".gemini", "bin");
+    const logs = [];
+    let extractedCount = 0;
+
+    const fakeFetchMissingDigest = async () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({ "content-type": "application/json" }),
+      arrayBuffer: async () =>
+        Buffer.from(
+          JSON.stringify({
+            assets: [
+              {
+                name: "qdrant-x86_64-pc-windows-msvc.zip",
+                browser_download_url: `https://github.com/qdrant/qdrant/releases/download/${overrideVersion}/qdrant-x86_64-pc-windows-msvc.zip`,
+              },
+            ],
+          }),
+          "utf8"
+        ),
+    });
+
+    const missingRes = await tryDownloadQdrantBinary({
+      paths: { binDir },
+      isWindows: true,
+      arch: "x64",
+      t,
+      env: { ANTIGRAVITY_QDRANT_VERSION: overrideVersion },
+      writeOut: (l) => logs.push(l),
+      fetchImpl: fakeFetchMissingDigest,
+      extractImpl: () => {
+        extractedCount++;
+      },
+    });
+    assert.equal(missingRes.ok, false);
+    assert.equal(extractedCount, 0);
+    assert.ok(logs.some((l) => l.includes("No trusted SHA-256 digest")));
+
+    // Untrusted redirect hop rejected before downloading archive (tested against default pinned download URL)
+    const redirectLogs = [];
+    const fakeFetchEvilRedirect = async () => ({
+      ok: false,
+      status: 302,
+      headers: new Headers({ location: "https://evil.example.com/payload.zip" }),
+    });
+
+    const redirectRes = await tryDownloadQdrantBinary({
+      paths: { binDir },
+      isWindows: true,
+      arch: "x64",
+      t,
+      env: {},
+      writeOut: (l) => redirectLogs.push(l),
+      fetchImpl: fakeFetchEvilRedirect,
+      extractImpl: () => {
+        extractedCount++;
+      },
+    });
+    assert.equal(redirectRes.ok, false);
+    assert.equal(extractedCount, 0);
+    assert.ok(redirectLogs.some((l) => l.includes("Untrusted host")));
   });
 });

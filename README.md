@@ -113,7 +113,7 @@ antigravity-custom-agents/
 │   └── qa-auditor.md           # Core Subagent: Code quality, build, security & parity auditor
 ├── plugins/                    # 2 independent Antigravity plugins
 │   ├── antigravity-sdlc/       # Modular SDLC bundle (skills, rules, PreToolUse guardrails)
-│   │   ├── plugin.json         # Plugin metadata (v2.4.1)
+│   │   ├── plugin.json         # Plugin metadata (v2.5.0)
 │   │   ├── hooks.json          # PreToolUse guardrail hook config (auto-resolved on install)
 │   │   ├── hooks/
 │   │   │   ├── sdlc-guardrails.mjs # Guardrail entrypoint (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
@@ -144,8 +144,7 @@ antigravity-custom-agents/
 │   ├── i18n.catalog.json       # Canonical EN/ID message catalog (Single Source of Truth)
 │   ├── i18n.ps1                # PowerShell i18n loader & resolver
 │   ├── i18n.sh                 # Bash 3.2+ i18n loader & resolver
-│   ├── qdrant-tunnel.ps1       # Auto-reconnecting SSH tunnel (env/param-based)
-│   └── qdrant-tunnel-hidden.vbs# Hidden Windows Task Scheduler launcher (%USERPROFILE%)
+│   └── qdrant-tunnel.ps1       # Auto-reconnecting SSH tunnel (env/param-based)
 ├── tests/                      # Automated unit & rule-drift tests (node --test + unittest)
 │   ├── sdlc-guardrails.test.mjs # Guardrail hook, preset & fail-closed regression tests
 │   ├── verify-gate.test.mjs     # Monorepo, extra stacks, custom commands & plan-hygiene tests
@@ -168,7 +167,7 @@ antigravity-custom-agents/
 │   ├── AGENTS.md               # Project conventions & build/test template
 │   ├── GEMINI.md               # Slim Personal Developer Profile template (installed to ~/.gemini/)
 │   └── agy-fast.AGENTS.local.md# Managed SDLC guardrail bridge for optional agy-fast plugin
-├── bundle.manifest.json        # SSOT bundle manifest (v2.4.1 agents, stack packs, plugin files)
+├── bundle.manifest.json        # SSOT bundle manifest (v2.5.0 agents, stack packs, plugin files)
 ├── AGENTS.md                   # Repo engineering conventions & verification commands (<= 4 KB)
 ├── CHANGELOG.md                # Release history (Keep a Changelog)
 ├── CHEATSHEET.md / .id.md      # Real-world prompt examples (English & Bahasa Indonesia)
@@ -201,7 +200,7 @@ antigravity-custom-agents/
 
 ### Included Plugins (2 Modular Plugins)
 
-1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.4.1):**
+1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.5.0):**
    - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Legacy .NET Framework 4.x / ASP.NET WebForms patterns & static verification (non-SDK `.csproj`, `.designer.cs` sync, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: SvelteKit (Svelte 4 vs Svelte 5 runes) and .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, Windows target builds).
@@ -232,9 +231,9 @@ The v2.0+ installer splits setup into **Core** (mandatory: `agents/`, `plugins/a
 - **Add-on A (Security Scanners):** `gitleaks` & `trivy` (via `winget` on Windows; `semgrep` is automatically skipped on Windows due to lack of native support, and offered on Linux/macOS).
 - **Add-on B (Central Memory MCP / Qdrant — 3 Modes):** Copies `mcp/` & `memory/`, checks Python 3 first, offers `.venv` + `requirements.txt` setup, and lets you choose from 3 Qdrant modes:
   - **`Local` (Embedded — Default):** Zero-setup, no VPS/Docker/service required; stores vectors in `~/.gemini/memory/qdrant_local` via `QDRANT_LOCAL_PATH` (automatically skips Add-on C).
-  - **`Localhost` (Native Server `127.0.0.1:6333`):** Downloads the official Qdrant binary to `~/.gemini/bin/` + `qdrant-config.yaml` for multi-session access & local Web Dashboard without Docker (automatically skips Add-on C).
+  - **`Localhost` (Native Server `127.0.0.1:6333`):** Downloads the pinned official Qdrant release binary (`v1.21.0`, optional `ANTIGRAVITY_QDRANT_VERSION` / `ANTIGRAVITY_QDRANT_SHA256` overrides) with fail-closed SHA-256 verification to `~/.gemini/bin/` + `qdrant-config.yaml` for multi-session access & local Web Dashboard without Docker (automatically skips Add-on C).
   - **`Remote` (VPS):** Uses `QDRANT_URL` + `QDRANT_API_KEY` (offers Add-on C SSH Tunnel on Windows).
-- **Add-on C (Qdrant SSH Tunnel Auto-Start — Windows Only, `Remote` Mode):** Copies `scripts/qdrant-tunnel.ps1` & `scripts/qdrant-tunnel-hidden.vbs` for restricted/office networks.
+- **Add-on C (Qdrant SSH Tunnel Auto-Start — Windows Only, `Remote` Mode):** Copies `scripts/qdrant-tunnel.ps1` for restricted/office networks.
 
 Selections (`uiLanguage`, `centralMemory`, `qdrantMode`, `sshTunnel`, `responseLanguage`) are persisted in `~/.gemini/.addons.json` so `update`, `verify`, and `uninstall` automatically reuse your chosen CLI language and selected add-ons.
 
@@ -311,8 +310,8 @@ winget install AquaSecurity.Trivy
    ```
 2. Create a **Windows Task Scheduler** task named `Antigravity-Qdrant-Tunnel`:
    - **Trigger:** *At log on* (your user).
-   - **Action:** *Start a program* → Program: `wscript.exe`, Arguments: `"%USERPROFILE%\.gemini\scripts\qdrant-tunnel-hidden.vbs"`.
-   - Runs 100% hidden in the background (`127.0.0.1:6333` → VPS) with a named Mutex single-instance guard and auto-reconnect.
+   - **Action:** *Start a program* → Program: `pwsh.exe` (or `powershell.exe`), Arguments: `-NoProfile -File "%USERPROFILE%\.gemini\scripts\qdrant-tunnel.ps1"` (or run `ssh.exe` directly with `-N -L 127.0.0.1:6333:127.0.0.1:6333 <SSH_USER>@<VPS_IP>`).
+   - Runs (`127.0.0.1:6333` → VPS) with a named Mutex single-instance guard and auto-reconnect without AV/EDR-hostile `wscript`/`.vbs` hidden launchers.
 
 ### 4. Native Qdrant (Non-Docker) on Ubuntu VPS
 For RAM-constrained VPS without Docker:
@@ -384,7 +383,7 @@ bash uninstall.sh
     ]
   }
   ```
-  Supported `"preset"` values: `"db-first-strict"` (default), `"code-first"`, and `"third-party-relaxed"` (explicit fields override preset defaults). `allowDirectDbCli` accepts `boolean` or an array of lowercase CLI names (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` accepts `"strict" | "relaxed" | "off"`. Env overrides `SDLC_ALLOW_EF_MIGRATIONS=1`, `SDLC_ALLOW_DB_CLI=1`, and `SDLC_GUARDRAIL_FAIL_CLOSED=1` (deny malformed hook stdin payloads instead of fail-open) are also supported. Git/destructive-wipe safety rules are **never** overridable. *(Security Boundary: `PreToolUse` hooks are a deterministic LLM safety net, not a substitute for remote GitHub/GitLab branch protection rulesets.)*
+  Supported `"preset"` values: `"db-first-strict"` (default), `"code-first"`, and `"third-party-relaxed"` (explicit fields override preset defaults). `allowDirectDbCli` accepts `boolean` or an array of lowercase CLI names (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` accepts `"strict" | "relaxed" | "off"`. `customVerifyCommands` in `verify-gate.mjs` only allows bare allowlisted build/test executables (`dotnet`, `npm`, `node`, `python`/`python3`, `pytest`, `go`, `cargo`, `composer`, `mvn`, `gradle`, `php`, `tsc`, `eslint`, `vitest`, `ruff`, `mypy`) with inline-eval flags blocked, repository-contained `cwd`, and `sdlc-guardrails.mjs` validation (pass `--no-custom-commands` to disable `customVerifyCommands` entirely in remote/untrusted runners). Env overrides `SDLC_ALLOW_EF_MIGRATIONS=1`, `SDLC_ALLOW_DB_CLI=1`, and `SDLC_GUARDRAIL_FAIL_CLOSED=1` (deny malformed hook stdin payloads instead of fail-open) are also supported. Git/destructive-wipe safety rules are **never** overridable. *(Security Boundary: `PreToolUse` hooks are a deterministic LLM safety net, not a substitute for remote GitHub/GitLab branch protection rulesets.)*
 - **Lite Install, Stack Packs & Cross-IDE Export (`scripts/cli.mjs`, `scripts/export-agents.mjs`):**
   - **Lite Mode (`-Lite` / `--lite`):** Installs Core stack-neutral agents (`team-lead`, `pr-fixer`, `code-explorer`, `devops-release`, `ui-prototyper`, `qa-auditor`, `fullstack-engineer`), `plugins/antigravity-sdlc/` (including all 5 Core `skills/*/SKILL.md` — `dotnet-webforms-patterns`, `frontend-mobile-patterns`, `portainer-harbor-deploy`, `dotnet-cqrs-patterns`, `db-sql-patterns`), and `templates/GEMINI.md` without RTK, Central Memory, or security scanners.
   - **Optional Stack Add-ons (`-Stacks` / `--stacks=all|none|dotnet,webforms,frontend-mobile,db` & `-AddStacks` / `--add-stacks=`):** Toggle specialist agents (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`) per machine while keeping `fullstack-engineer` + Core `SKILL.md` guardrails available in-session.

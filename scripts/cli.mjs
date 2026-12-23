@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -511,7 +512,6 @@ function buildPaths(resolvedHome, repoRoot) {
       "verify-gate.ps1"
     ),
     sourceTunnelPs1: path.join(repoRoot, "scripts", "qdrant-tunnel.ps1"),
-    sourceTunnelVbs: path.join(repoRoot, "scripts", "qdrant-tunnel-hidden.vbs"),
     sourceMcp: path.join(repoRoot, "mcp"),
     sourceMemory: path.join(repoRoot, "memory"),
     sourceGeminiMd: path.join(repoRoot, "templates", "GEMINI.md"),
@@ -540,102 +540,575 @@ function buildPaths(resolvedHome, repoRoot) {
   };
 }
 
-function tryDownloadQdrantBinary({ paths, isWindows, t, env, writeOut }) {
-  if (isWindows) {
-    const qdrantExe = path.join(paths.binDir, "qdrant.exe");
-    writeOut(t("install_addonb_localhost_dl_win", paths.binDir));
-    const ps = findCommand("powershell", env, true) || findCommand("pwsh", env, true);
-    if (!ps) {
-      writeOut(t("install_addonb_localhost_dl_fail", "PowerShell not available"));
-      writeOut(t("install_addonb_localhost_dl_manual_win", paths.binDir));
-      return;
-    }
-    const tempZip = path.join(os.tmpdir(), `qdrant-win-${Date.now()}.zip`);
-    const dlUrl =
-      "https://github.com/qdrant/qdrant/releases/latest/download/qdrant-x86_64-pc-windows-msvc.zip";
-    const psScript = [
-      `$ErrorActionPreference = 'Stop'`,
-      `Invoke-WebRequest -Uri '${dlUrl}' -OutFile '${tempZip.replace(/'/g, "''")}' -TimeoutSec 120`,
-      `Expand-Archive -Path '${tempZip.replace(/'/g, "''")}' -DestinationPath '${paths.binDir.replace(/'/g, "''")}' -Force`,
-    ].join("; ");
-    const res = spawnSync(ps, ["-NoProfile", "-Command", psScript], { encoding: "utf8", env });
-    removePathIfExists(tempZip);
-    if (res.status === 0) {
-      if (fs.existsSync(qdrantExe)) {
-        writeOut(t("install_addonb_localhost_dl_ok", qdrantExe));
-      } else {
-        writeOut(t("install_addonb_localhost_extract_miss", paths.binDir));
-      }
-    } else {
-      writeOut(
-        t("install_addonb_localhost_dl_fail", (res.stderr || "download error").trim())
-      );
-      writeOut(t("install_addonb_localhost_dl_manual_win", paths.binDir));
-    }
-    return;
-  }
+export const QDRANT_PINNED_VERSION = "v1.21.0";
+export const QDRANT_PINNED_SHA256 = Object.freeze({
+  "qdrant-x86_64-pc-windows-msvc.zip":
+    "204f52da70a6dc6b2efb8e28566a622c5cc5dad8b869578543d6c03c3677446a",
+  "qdrant-x86_64-unknown-linux-gnu.tar.gz":
+    "77c84ab3fea38257456df2da6a3d5e0579d4d710310df3fbd2137ff671ec7438",
+  "qdrant-aarch64-unknown-linux-musl.tar.gz":
+    "dbd156b5242d99c132e29bf51d23fa54e2aa6dc6cb8efdb3d203703a201a1556",
+  "qdrant-aarch64-apple-darwin.tar.gz":
+    "42fa18e85665494fa2df53581f7ef109a3a80b09ff3442e635ca7968cf1ee7b7",
+  "qdrant-x86_64-apple-darwin.tar.gz":
+    "d76176e76870bcaac26305c618dcd5fa8949e88f0961c518127f75337be8dd46",
+});
+const QDRANT_VERSION_REGEX = /^v\d+\.\d+\.\d+$/;
+const SHA256_HEX_REGEX = /^[0-9a-f]{64}$/i;
+const MAX_QDRANT_ARCHIVE_BYTES = 150 * 1024 * 1024;
+const MAX_RELEASE_METADATA_BYTES = 2 * 1024 * 1024;
+const MAX_DOWNLOAD_REDIRECTS = 5;
+const TRUSTED_GITHUB_API_HOSTS = new Set(["api.github.com"]);
+const TRUSTED_GITHUB_DOWNLOAD_HOSTS = new Set([
+  "github.com",
+  "objects.githubusercontent.com",
+  "release-assets.githubusercontent.com",
+]);
 
-  const osName = os.type();
-  const archName = os.arch();
+export function resolveQdrantVersion(env = process.env) {
+  const raw = typeof env?.ANTIGRAVITY_QDRANT_VERSION === "string"
+    ? env.ANTIGRAVITY_QDRANT_VERSION.trim()
+    : "";
+  if (!raw) {
+    return QDRANT_PINNED_VERSION;
+  }
+  if (!QDRANT_VERSION_REGEX.test(raw)) {
+    throw new Error(
+      `Invalid ANTIGRAVITY_QDRANT_VERSION '${raw}'. Expected exact SemVer tag like '${QDRANT_PINNED_VERSION}'.`
+    );
+  }
+  return raw;
+}
+
+export function resolveQdrantAsset({
+  isWindows,
+  osType = os.type(),
+  arch = os.arch(),
+  version = QDRANT_PINNED_VERSION,
+} = {}) {
+  if (!QDRANT_VERSION_REGEX.test(String(version || ""))) {
+    throw new Error(`Invalid pinned Qdrant version '${version}'.`);
+  }
   let assetName = "";
-  if (osName === "Linux" && archName === "x64") {
+  let binaryName = isWindows ? "qdrant.exe" : "qdrant";
+
+  if (isWindows) {
+    if (arch === "x64") {
+      assetName = "qdrant-x86_64-pc-windows-msvc.zip";
+    }
+  } else if (osType === "Linux" && arch === "x64") {
     assetName = "qdrant-x86_64-unknown-linux-gnu.tar.gz";
-  } else if (osName === "Linux" && archName === "arm64") {
+  } else if (osType === "Linux" && arch === "arm64") {
     assetName = "qdrant-aarch64-unknown-linux-musl.tar.gz";
-  } else if (osName === "Darwin" && archName === "arm64") {
+  } else if (osType === "Darwin" && arch === "arm64") {
     assetName = "qdrant-aarch64-apple-darwin.tar.gz";
-  } else if (osName === "Darwin" && archName === "x64") {
+  } else if (osType === "Darwin" && arch === "x64") {
     assetName = "qdrant-x86_64-apple-darwin.tar.gz";
   }
 
   if (!assetName) {
-    writeOut(t("install_addonb_localhost_unsupported_arch", osName, archName));
-    return;
+    return null;
   }
 
-  const curlBin = findCommand("curl", env, false);
-  const wgetBin = findCommand("wget", env, false);
-  if (!curlBin && !wgetBin) {
-    writeOut(t("install_addonb_localhost_no_dl_tool"));
-    writeOut(t("install_addonb_localhost_dl_manual_unix", assetName, paths.binDir));
-    return;
+  return {
+    assetName,
+    binaryName,
+    version,
+    downloadUrl: `https://github.com/qdrant/qdrant/releases/download/${version}/${assetName}`,
+    releaseApiUrl: `https://api.github.com/repos/qdrant/qdrant/releases/tags/${version}`,
+  };
+}
+
+export function assertTrustedDownloadUrl(rawUrl, mode = "download") {
+  let parsed;
+  try {
+    parsed = new URL(String(rawUrl || ""));
+  } catch {
+    throw new Error(`Invalid download URL: '${rawUrl}'`);
+  }
+  if (parsed.protocol !== "https:") {
+    throw new Error(`Untrusted URL scheme '${parsed.protocol}' (HTTPS required).`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("URL credentials are not permitted in download URLs.");
+  }
+  if (parsed.port !== "") {
+    throw new Error(`Non-standard port '${parsed.port}' is not permitted in download URLs.`);
+  }
+  const host = parsed.hostname.toLowerCase();
+  const allowedHosts = mode === "api" ? TRUSTED_GITHUB_API_HOSTS : TRUSTED_GITHUB_DOWNLOAD_HOSTS;
+  if (!allowedHosts.has(host)) {
+    throw new Error(`Untrusted host '${host}' for ${mode} URL.`);
+  }
+  return parsed.toString();
+}
+
+export function parseSha256Sums(content, assetName) {
+  if (typeof content !== "string" || !assetName) {
+    return null;
+  }
+  const lines = content
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("#"));
+
+  // Single bare hash file (e.g. <asset>.sha256 containing only the 64-hex digest)
+  if (lines.length === 1 && SHA256_HEX_REGEX.test(lines[0])) {
+    return lines[0].toLowerCase();
   }
 
-  const url = `https://github.com/qdrant/qdrant/releases/latest/download/${assetName}`;
-  const tmpTar = path.join(os.tmpdir(), `qdrant-${Date.now()}.tar.gz`);
-  writeOut(t("install_addonb_localhost_dl_unix", assetName, paths.binDir));
-  const dlRes = curlBin
-    ? spawnSync(curlBin, ["-fsSL", "--connect-timeout", "20", "-o", tmpTar, url], {
-        encoding: "utf8",
-        env,
-      })
-    : spawnSync(wgetBin, ["-q", "-T", "20", "-O", tmpTar, url], {
-        encoding: "utf8",
-        env,
-      });
+  for (const line of lines) {
+    const match = line.match(/^([0-9a-fA-F]{64})\s+\*?(.+)$/);
+    if (!match) continue;
+    const hash = match[1].toLowerCase();
+    const rawFile = match[2].trim().replace(/^\.\//, "");
+    if (rawFile === assetName || path.posix.basename(rawFile) === assetName) {
+      return hash;
+    }
+  }
+  return null;
+}
 
-  if (dlRes.status === 0) {
-    const tarRes = spawnSync("tar", ["-xzf", tmpTar, "-C", paths.binDir], {
-      encoding: "utf8",
-      env,
-    });
-    removePathIfExists(tmpTar);
-    const qdrantBin = path.join(paths.binDir, "qdrant");
-    if (tarRes.status === 0 && fs.existsSync(qdrantBin)) {
-      try {
-        fs.chmodSync(qdrantBin, 0o755);
-      } catch {
-        // Ignore chmod errors
+export function verifyFileSha256(filePath, expectedHex) {
+  const normalizedExpected = typeof expectedHex === "string" ? expectedHex.trim().toLowerCase() : "";
+  if (!SHA256_HEX_REGEX.test(normalizedExpected)) {
+    throw new Error("Expected SHA-256 digest must be a valid 64-character hex string.");
+  }
+
+  const hash = crypto.createHash("sha256");
+  const fd = fs.openSync(filePath, "r");
+  try {
+    const chunk = Buffer.allocUnsafe(64 * 1024);
+    while (true) {
+      const bytesRead = fs.readSync(fd, chunk, 0, chunk.length, null);
+      if (bytesRead === 0) break;
+      hash.update(bytesRead === chunk.length ? chunk : chunk.subarray(0, bytesRead));
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+
+  const actual = hash.digest("hex");
+  const actualBuf = Buffer.from(actual, "hex");
+  const expectedBuf = Buffer.from(normalizedExpected, "hex");
+  const ok =
+    actualBuf.length === expectedBuf.length &&
+    crypto.timingSafeEqual(actualBuf, expectedBuf);
+  return { ok, actual, expected: normalizedExpected };
+}
+
+async function readBoundedResponseBuffer(res, maxBytes) {
+  const contentLengthHeader = res.headers?.get?.("content-length");
+  if (contentLengthHeader) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      throw new Error(`Download size (${declared} bytes) exceeds maximum allowed limit (${maxBytes} bytes).`);
+    }
+  }
+
+  if (res.body && typeof res.body.getReader === "function") {
+    const reader = res.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const buf = Buffer.from(value);
+        total += buf.length;
+        if (total > maxBytes) {
+          throw new Error(`Download exceeded maximum allowed limit (${maxBytes} bytes).`);
+        }
+        chunks.push(buf);
       }
-      writeOut(t("install_addonb_localhost_dl_ok", qdrantBin));
-      return;
+    } finally {
+      try {
+        await reader.cancel();
+      } catch {
+        // Ignore reader cancel errors
+      }
+    }
+    return Buffer.concat(chunks, total);
+  }
+
+  const ab = await res.arrayBuffer();
+  const buf = Buffer.from(ab);
+  if (buf.length > maxBytes) {
+    throw new Error(`Download exceeded maximum allowed limit (${maxBytes} bytes).`);
+  }
+  return buf;
+}
+
+async function fetchWithTrustedRedirects(
+  url,
+  {
+    mode = "download",
+    fetchImpl = globalThis.fetch,
+    headers = {},
+    maxBytes = MAX_QDRANT_ARCHIVE_BYTES,
+    timeoutMs = 120000,
+  } = {}
+) {
+  if (typeof fetchImpl !== "function") {
+    throw new Error("Node.js fetch API is not available.");
+  }
+
+  let currentUrl = assertTrustedDownloadUrl(url, mode);
+  let currentMode = mode;
+
+  for (let hop = 0; hop <= MAX_DOWNLOAD_REDIRECTS; hop++) {
+    const res = await fetchImpl(currentUrl, {
+      method: "GET",
+      headers: {
+        "User-Agent": "antigravity-custom-agents-cli",
+        ...headers,
+      },
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers?.get?.("location");
+      if (!location) {
+        throw new Error(`Redirect response (${res.status}) missing Location header.`);
+      }
+      if (hop === MAX_DOWNLOAD_REDIRECTS) {
+        throw new Error("Too many redirects while downloading Qdrant asset.");
+      }
+      const nextUrl = new URL(location, currentUrl).toString();
+      currentMode = "download";
+      currentUrl = assertTrustedDownloadUrl(nextUrl, currentMode);
+      continue;
+    }
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status} while fetching ${currentUrl}`);
+    }
+
+    const buffer = await readBoundedResponseBuffer(res, maxBytes);
+    return { url: currentUrl, buffer };
+  }
+
+  throw new Error("Exceeded redirect limit while downloading Qdrant asset.");
+}
+
+async function resolveQdrantReleaseAssetAndChecksum({ asset, env, fetchImpl }) {
+  const explicitPin = typeof env?.ANTIGRAVITY_QDRANT_SHA256 === "string"
+    ? env.ANTIGRAVITY_QDRANT_SHA256.trim()
+    : "";
+  if (explicitPin && !SHA256_HEX_REGEX.test(explicitPin)) {
+    throw new Error("Invalid ANTIGRAVITY_QDRANT_SHA256 format (expected 64-character hex digest).");
+  }
+
+  const staticPinnedSha =
+    asset.version === QDRANT_PINNED_VERSION &&
+    Object.prototype.hasOwnProperty.call(QDRANT_PINNED_SHA256, asset.assetName)
+      ? QDRANT_PINNED_SHA256[asset.assetName]
+      : null;
+
+  if (explicitPin) {
+    return {
+      downloadUrl: assertTrustedDownloadUrl(asset.downloadUrl, "download"),
+      expectedSha256: explicitPin.toLowerCase(),
+    };
+  }
+
+  // Prefer immutable repository-pinned SHA-256 for the default QDRANT_PINNED_VERSION
+  // (avoids GitHub API rate limits and protects against mutable tag/API tampering).
+  if (staticPinnedSha) {
+    return {
+      downloadUrl: assertTrustedDownloadUrl(asset.downloadUrl, "download"),
+      expectedSha256: staticPinnedSha.toLowerCase(),
+    };
+  }
+
+  // For explicit ANTIGRAVITY_QDRANT_VERSION overrides, query GitHub Releases API for official SHA-256 digest
+  const releaseResp = await fetchWithTrustedRedirects(asset.releaseApiUrl, {
+    mode: "api",
+    fetchImpl,
+    headers: { Accept: "application/vnd.github+json" },
+    maxBytes: MAX_RELEASE_METADATA_BYTES,
+    timeoutMs: 20000,
+  });
+
+  let releaseJson;
+  try {
+    releaseJson = JSON.parse(releaseResp.buffer.toString("utf8"));
+  } catch {
+    throw new Error(`Malformed GitHub Release JSON for Qdrant ${asset.version}.`);
+  }
+
+  const assets = Array.isArray(releaseJson?.assets) ? releaseJson.assets : [];
+  const targetAsset = assets.find((item) => item && item.name === asset.assetName);
+  if (!targetAsset || typeof targetAsset.browser_download_url !== "string") {
+    throw new Error(`Release asset '${asset.assetName}' not found in Qdrant ${asset.version}.`);
+  }
+
+  const downloadUrl = assertTrustedDownloadUrl(targetAsset.browser_download_url, "download");
+
+  // 1. Prefer GitHub Releases native immutable SHA-256 digest field (`sha256:<64-hex>`)
+  if (typeof targetAsset.digest === "string") {
+    const digestMatch = targetAsset.digest.trim().match(/^sha256:([0-9a-f]{64})$/i);
+    if (digestMatch) {
+      return { downloadUrl, expectedSha256: digestMatch[1].toLowerCase() };
+    }
+  }
+
+  // 2. Fallback to official sidecar checksum asset published in the same release
+  const checksumCandidates = [
+    `${asset.assetName}.sha256`,
+    "SHA256SUMS",
+    "SHA256SUMS.txt",
+    "checksums.txt",
+    "sha256sums.txt",
+  ];
+  for (const candidateName of checksumCandidates) {
+    const checksumAsset = assets.find(
+      (item) => item && typeof item.name === "string" && item.name.toLowerCase() === candidateName.toLowerCase()
+    );
+    if (!checksumAsset || typeof checksumAsset.browser_download_url !== "string") {
+      continue;
+    }
+    const checksumUrl = assertTrustedDownloadUrl(checksumAsset.browser_download_url, "download");
+    const checksumResp = await fetchWithTrustedRedirects(checksumUrl, {
+      mode: "download",
+      fetchImpl,
+      maxBytes: 1024 * 1024,
+      timeoutMs: 20000,
+    });
+    const parsedHash = parseSha256Sums(checksumResp.buffer.toString("utf8"), asset.assetName);
+    if (parsedHash) {
+      return { downloadUrl, expectedSha256: parsedHash };
+    }
+  }
+
+  throw new Error(
+    `No trusted SHA-256 digest found in GitHub Release metadata for '${asset.assetName}' (${asset.version}).`
+  );
+}
+
+function findRegularBinaryInStaging(stagingDir, binaryName) {
+  const realRoot = fs.realpathSync(stagingDir);
+  const normalizeCmp = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
+  const rootCmp = normalizeCmp(realRoot);
+
+  const stack = [stagingDir];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    const entries = fs.readdirSync(current, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = path.join(current, entry.name);
+      if (entry.isSymbolicLink()) {
+        continue;
+      }
+      if (entry.isDirectory()) {
+        stack.push(fullPath);
+        continue;
+      }
+      if (entry.isFile() && entry.name.toLowerCase() === binaryName.toLowerCase()) {
+        const realFound = fs.realpathSync(fullPath);
+        const foundCmp = normalizeCmp(realFound);
+        if (foundCmp === rootCmp || foundCmp.startsWith(rootCmp + path.sep)) {
+          return realFound;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function validateTarEntriesSafe(archivePath, env) {
+  const listRes = spawnSync("tar", ["-tzf", archivePath], {
+    encoding: "utf8",
+    env,
+    shell: false,
+  });
+  if (listRes.status !== 0) {
+    throw new Error((listRes.stderr || "Failed to inspect tar archive entries.").trim());
+  }
+  const entries = (listRes.stdout || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+  for (const entry of entries) {
+    if (
+      entry.startsWith("/") ||
+      entry.startsWith("\\") ||
+      /^[A-Za-z]:/.test(entry) ||
+      entry.split(/[\\/]+/).includes("..")
+    ) {
+      throw new Error(`Unsafe archive entry rejected (path traversal): '${entry}'`);
+    }
+  }
+}
+
+function extractVerifiedQdrantArchive({ archivePath, stagingDir, isWindows, binaryName, env, extractImpl }) {
+  fs.mkdirSync(stagingDir, { recursive: true });
+  if (typeof extractImpl === "function") {
+    extractImpl({ archivePath, stagingDir, isWindows, binaryName });
+  } else if (isWindows) {
+    const ps = findCommand("powershell", env, true) || findCommand("pwsh", env, true);
+    if (!ps) {
+      throw new Error("PowerShell not available to extract ZIP archive.");
+    }
+    const extractRes = spawnSync(
+      ps,
+      [
+        "-NoProfile",
+        "-Command",
+        "$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath $env:AG_ZIP_SRC -DestinationPath $env:AG_ZIP_DEST -Force",
+      ],
+      {
+        encoding: "utf8",
+        env: { ...env, AG_ZIP_SRC: archivePath, AG_ZIP_DEST: stagingDir },
+        shell: false,
+      }
+    );
+    if (extractRes.status !== 0) {
+      throw new Error((extractRes.stderr || "Expand-Archive failed.").trim());
     }
   } else {
-    removePathIfExists(tmpTar);
+    validateTarEntriesSafe(archivePath, env);
+    const tarRes = spawnSync("tar", ["-xzf", archivePath, "-C", stagingDir], {
+      encoding: "utf8",
+      env,
+      shell: false,
+    });
+    if (tarRes.status !== 0) {
+      throw new Error((tarRes.stderr || "tar extraction failed.").trim());
+    }
   }
 
-  writeOut(t("install_addonb_localhost_dl_fail_unix"));
-  writeOut(t("install_addonb_localhost_dl_manual_unix", assetName, paths.binDir));
+  return findRegularBinaryInStaging(stagingDir, binaryName);
+}
+
+export async function tryDownloadQdrantBinary({
+  paths,
+  isWindows,
+  t,
+  env = process.env,
+  writeOut,
+  fetchImpl = globalThis.fetch,
+  extractImpl = null,
+  osType = os.type(),
+  arch = os.arch(),
+}) {
+  let version;
+  try {
+    version = resolveQdrantVersion(env);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    writeOut(t("install_addonb_localhost_dl_fail", msg));
+    return { ok: false, reason: "invalid_version", error: msg };
+  }
+
+  const asset = resolveQdrantAsset({ isWindows, osType, arch, version });
+  if (!asset) {
+    writeOut(t("install_addonb_localhost_unsupported_arch", isWindows ? "Windows" : osType, arch));
+    return { ok: false, reason: "unsupported_arch" };
+  }
+
+  const writeManualHint = () => {
+    if (isWindows) {
+      writeOut(t("install_addonb_localhost_dl_manual_win", paths.binDir, asset.version));
+    } else {
+      writeOut(t("install_addonb_localhost_dl_manual_unix", asset.assetName, paths.binDir, asset.version));
+    }
+  };
+
+  if (isWindows) {
+    writeOut(t("install_addonb_localhost_dl_win", asset.version, paths.binDir));
+  } else {
+    writeOut(t("install_addonb_localhost_dl_unix", asset.assetName, asset.version, paths.binDir));
+  }
+
+  const tmpWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), "ag-qdrant-"));
+  const archivePath = path.join(tmpWorkDir, asset.assetName);
+  const stagingDir = path.join(tmpWorkDir, "extract");
+
+  try {
+    const { downloadUrl, expectedSha256 } = await resolveQdrantReleaseAssetAndChecksum({
+      asset,
+      env,
+      fetchImpl,
+    });
+
+    const archiveResp = await fetchWithTrustedRedirects(downloadUrl, {
+      mode: "download",
+      fetchImpl,
+      maxBytes: MAX_QDRANT_ARCHIVE_BYTES,
+      timeoutMs: 120000,
+    });
+    fs.writeFileSync(archivePath, archiveResp.buffer);
+
+    const shaCheck = verifyFileSha256(archivePath, expectedSha256);
+    if (!shaCheck.ok) {
+      removePathIfExists(archivePath);
+      writeOut(
+        t(
+          "install_addonb_localhost_sha256_fail",
+          `expected ${shaCheck.expected.slice(0, 16)}..., got ${shaCheck.actual.slice(0, 16)}...`
+        )
+      );
+      writeManualHint();
+      return {
+        ok: false,
+        reason: "sha256_mismatch",
+        expected: shaCheck.expected,
+        actual: shaCheck.actual,
+      };
+    }
+
+    writeOut(t("install_addonb_localhost_sha256_ok", `${shaCheck.actual.slice(0, 16)}...`));
+
+    const extractedBinary = extractVerifiedQdrantArchive({
+      archivePath,
+      stagingDir,
+      isWindows,
+      binaryName: asset.binaryName,
+      env,
+      extractImpl,
+    });
+
+    if (!extractedBinary) {
+      writeOut(t("install_addonb_localhost_extract_miss", asset.binaryName));
+      writeManualHint();
+      return { ok: false, reason: "binary_missing_in_archive" };
+    }
+
+    fs.mkdirSync(paths.binDir, { recursive: true });
+    const destBin = path.join(paths.binDir, asset.binaryName);
+    const tempDest = path.join(paths.binDir, `.${asset.binaryName}.${process.pid}.tmp`);
+    try {
+      fs.copyFileSync(extractedBinary, tempDest);
+      if (!isWindows) {
+        try {
+          fs.chmodSync(tempDest, 0o755);
+        } catch {
+          // Ignore chmod errors on restricted filesystems
+        }
+      }
+      fs.renameSync(tempDest, destBin);
+    } catch (copyErr) {
+      removePathIfExists(tempDest);
+      throw copyErr;
+    }
+
+    writeOut(t("install_addonb_localhost_dl_ok", destBin));
+    return {
+      ok: true,
+      binaryPath: destBin,
+      version: asset.version,
+      sha256: shaCheck.actual,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    writeOut(t("install_addonb_localhost_dl_fail", msg));
+    writeManualHint();
+    return { ok: false, reason: "download_or_verify_failed", error: msg };
+  } finally {
+    removePathIfExists(tmpWorkDir, true);
+  }
 }
 
 async function executeInstallOrSync({
@@ -1261,16 +1734,21 @@ async function executeInstallOrSync({
           if (fs.existsSync(qdrantBin)) {
             writeOut(t("install_addonb_localhost_bin_exists", qdrantBin));
           } else if (isInteractive) {
-            tryDownloadQdrantBinary({ paths, isWindows, t, env, writeOut });
+            await tryDownloadQdrantBinary({ paths, isWindows, t, env, writeOut });
           } else {
+            const pinnedVer = QDRANT_PINNED_VERSION;
             if (isWindows) {
-              writeOut(t("install_addonb_localhost_dl_manual_win", paths.binDir));
+              writeOut(t("install_addonb_localhost_dl_manual_win", paths.binDir, pinnedVer));
             } else {
+              const unixAsset =
+                resolveQdrantAsset({ isWindows: false, version: pinnedVer })?.assetName ||
+                "qdrant-x86_64-unknown-linux-gnu.tar.gz";
               writeOut(
                 t(
                   "install_addonb_localhost_dl_manual_unix",
-                  "qdrant-x86_64-unknown-linux-gnu.tar.gz",
-                  paths.binDir
+                  unixAsset,
+                  paths.binDir,
+                  pinnedVer
                 )
               );
             }
@@ -1350,12 +1828,9 @@ async function executeInstallOrSync({
           enableTunnel = isYes(tunAns);
         }
         if (enableTunnel) {
-          if (fs.existsSync(paths.sourceTunnelPs1) && fs.existsSync(paths.sourceTunnelVbs)) {
+          if (fs.existsSync(paths.sourceTunnelPs1)) {
             fs.copyFileSync(paths.sourceTunnelPs1, path.join(paths.scriptsDir, "qdrant-tunnel.ps1"));
-            fs.copyFileSync(
-              paths.sourceTunnelVbs,
-              path.join(paths.scriptsDir, "qdrant-tunnel-hidden.vbs")
-            );
+            removePathIfExists(path.join(paths.scriptsDir, "qdrant-tunnel-hidden.vbs"));
             writeOut(t("install_addonc_copied", paths.scriptsDir));
 
             const existingSshHost = (env.QDRANT_SSH_HOST || "").trim();
@@ -1679,10 +2154,6 @@ function executeVerify({ paths, t, isWindows, env, writeOut }) {
     writeOut(t("verify_step7_win"));
     if (sshTunnelEnabled) {
       checkFile(path.join(paths.scriptsDir, "qdrant-tunnel.ps1"), "scripts\\qdrant-tunnel.ps1");
-      checkFile(
-        path.join(paths.scriptsDir, "qdrant-tunnel-hidden.vbs"),
-        "scripts\\qdrant-tunnel-hidden.vbs"
-      );
       if (findCommand("ssh", env, true)) {
         writeOut(t("verify_ssh_ok"));
       } else {

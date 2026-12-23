@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Auto-reconnecting SSH Local Port Forwarding tunnel for Qdrant VPS (127.0.0.1:6333).
-    Designed to run hidden at Windows logon via Task Scheduler.
+    Designed to run at Windows logon via Task Scheduler or manually in a terminal.
 .PARAMETER SshHost
     Target SSH host (<user>@<vps-ip>). Defaults to $env:QDRANT_SSH_HOST or '<SSH_USER>@<VPS_IP>'.
 .PARAMETER SshPort
@@ -21,9 +21,18 @@ $logDir = Join-Path $env:USERPROFILE ".gemini\logs"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $logFile = Join-Path $logDir "qdrant-tunnel.log"
 
+function Write-TunnelLog {
+    param([string]$Message)
+    try {
+        Add-Content -Path $logFile -Value $Message -ErrorAction Stop
+    } catch {
+        [Console]::Error.WriteLine($Message)
+    }
+}
+
 if ([string]::IsNullOrWhiteSpace($SshHost) -or $SshHost -match '<SSH_USER>|<VPS_IP>') {
     $ts = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    Add-Content -Path $logFile -Value "[$ts] ERROR: Set QDRANT_SSH_HOST (e.g. user@vps-ip) or pass -SshHost before starting the tunnel."
+    Write-TunnelLog "[$ts] ERROR: Set QDRANT_SSH_HOST (e.g. user@vps-ip) or pass -SshHost before starting the tunnel."
     exit 1
 }
 

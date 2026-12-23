@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  ALLOWED_CUSTOM_VERIFY_EXECUTABLES,
   countActivePlans,
   detectDotnetProjects,
   detectExtraStacks,
@@ -14,6 +15,7 @@ import {
   parseArgs,
   runVerifyGate,
   selectSolutionTargets,
+  validateCustomVerifyCommand,
 } from "../plugins/antigravity-sdlc/scripts/verify-gate.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -355,27 +357,42 @@ test("selectSolutionTargets deduplicates same-dir same-stem .sln/.slnx pairs and
   });
 });
 
-test("parseArgs parses --target-dir, positional dir, --skip-security, and --strict", () => {
-  assert.deepEqual(parseArgs([]), { targetDir: ".", skipSecurity: false, strict: false });
+test("parseArgs parses --target-dir, positional dir, --skip-security, --strict, and --no-custom-commands", () => {
+  assert.deepEqual(parseArgs([]), {
+    targetDir: ".",
+    skipSecurity: false,
+    strict: false,
+    noCustomCommands: false,
+  });
   assert.deepEqual(parseArgs(["--target-dir", "/repo", "--skip-security"]), {
     targetDir: "/repo",
     skipSecurity: true,
     strict: false,
+    noCustomCommands: false,
   });
   assert.deepEqual(parseArgs(["--target-dir=/repo2"]), {
     targetDir: "/repo2",
     skipSecurity: false,
     strict: false,
+    noCustomCommands: false,
   });
   assert.deepEqual(parseArgs(["./subdir", "--skip-security"]), {
     targetDir: "./subdir",
     skipSecurity: true,
     strict: false,
+    noCustomCommands: false,
   });
   assert.deepEqual(parseArgs(["--strict", "."]), {
     targetDir: ".",
     skipSecurity: false,
     strict: true,
+    noCustomCommands: false,
+  });
+  assert.deepEqual(parseArgs(["--no-custom-commands", "--target-dir", "/repo3"]), {
+    targetDir: "/repo3",
+    skipSecurity: false,
+    strict: false,
+    noCustomCommands: true,
   });
 });
 
@@ -493,8 +510,10 @@ test("detectExtraStacks detects go.mod, Cargo.toml, and composer.json with scrip
   });
 });
 
-test("runVerifyGate executes customVerifyCommands from .antigravity-sdlc.json (object and string forms)", () => {
+test("runVerifyGate executes allowlisted customVerifyCommands from .antigravity-sdlc.json (object and string forms)", () => {
   withTempDir((tmpDir) => {
+    writeFile(tmpDir, "scripts/ok-a.mjs", "process.exit(0);\n");
+    writeFile(tmpDir, "scripts/ok-b.mjs", "process.exit(0);\n");
     writeFile(
       tmpDir,
       ".antigravity-sdlc.json",
@@ -502,10 +521,10 @@ test("runVerifyGate executes customVerifyCommands from .antigravity-sdlc.json (o
         customVerifyCommands: [
           {
             name: "Custom Node Smoke",
-            command: process.execPath,
-            args: ["-e", "process.exit(0)"],
+            command: "node",
+            args: ["scripts/ok-a.mjs"],
           },
-          `node -e "process.exit(0)"`,
+          "node scripts/ok-b.mjs",
         ],
       })
     );
@@ -513,21 +532,22 @@ test("runVerifyGate executes customVerifyCommands from .antigravity-sdlc.json (o
     const loaded = loadCustomVerifyCommands(tmpDir);
     assert.equal(loaded.length, 2);
     assert.equal(loaded[0].name, "Custom Node Smoke");
-    assert.deepEqual(loaded[0].args, ["-e", "process.exit(0)"]);
+    assert.deepEqual(loaded[0].args, ["scripts/ok-a.mjs"]);
     assert.equal(loaded[1].command, "node");
-    assert.deepEqual(loaded[1].args, ["-e", "process.exit(0)"]);
+    assert.deepEqual(loaded[1].args, ["scripts/ok-b.mjs"]);
 
     const res = runVerifyGate({ targetDir: tmpDir, skipSecurity: true, strict: true });
     assert.equal(res.failed, false);
     assert.equal(res.exitCode, 0);
     assert.equal(res.executedBuildTestSteps, 2);
     assert.ok(res.summary.includes("[PASS] Custom Node Smoke"));
-    assert.ok(res.summary.some((line) => line.startsWith("[PASS] custom: node -e")));
+    assert.ok(res.summary.some((line) => line.startsWith("[PASS] custom: node scripts/ok-b.mjs")));
   });
 });
 
-test("runVerifyGate fails when a customVerifyCommand exits non-zero", () => {
+test("runVerifyGate fails when an allowlisted customVerifyCommand exits non-zero", () => {
   withTempDir((tmpDir) => {
+    writeFile(tmpDir, "scripts/fail.mjs", "process.exit(1);\n");
     writeFile(
       tmpDir,
       ".antigravity-sdlc.json",
@@ -535,8 +555,8 @@ test("runVerifyGate fails when a customVerifyCommand exits non-zero", () => {
         customVerifyCommands: [
           {
             name: "Failing Custom Step",
-            command: process.execPath,
-            args: ["-e", "process.exit(1)"],
+            command: "node",
+            args: ["scripts/fail.mjs"],
           },
         ],
       })
@@ -546,5 +566,190 @@ test("runVerifyGate fails when a customVerifyCommand exits non-zero", () => {
     assert.equal(res.failed, true);
     assert.equal(res.exitCode, 1);
     assert.ok(res.summary.includes("[FAIL] Failing Custom Step"));
+  });
+});
+
+test("validateCustomVerifyCommand enforces allowlist, blocks inline eval, unsafe flags, and cwd/path escapes", () => {
+  withTempDir((tmpDir) => {
+    writeFile(tmpDir, "scripts/check.mjs", "process.exit(0);\n");
+    writeFile(tmpDir, "sub/check.py", "print('ok')\n");
+
+    // Allowlisted safe commands
+    assert.equal(ALLOWED_CUSTOM_VERIFY_EXECUTABLES.has("go"), true);
+    assert.equal(ALLOWED_CUSTOM_VERIFY_EXECUTABLES.has("powershell"), false);
+    assert.equal(
+      validateCustomVerifyCommand({ name: "Go", command: "go", args: ["test", "./..."], cwd: tmpDir }, tmpDir).valid,
+      true
+    );
+    assert.equal(
+      validateCustomVerifyCommand(
+        { name: "PyUnittest", command: "python", args: ["-B", "-m", "unittest", "discover", "-s", "sub"], cwd: tmpDir },
+        tmpDir
+      ).valid,
+      true
+    );
+    assert.equal(
+      validateCustomVerifyCommand(
+        { name: "PyUnittestAttached", command: "python", args: ["-Bmunittest", "discover", "-s", "sub"], cwd: tmpDir },
+        tmpDir
+      ).valid,
+      true
+    );
+    assert.equal(
+      validateCustomVerifyCommand(
+        { name: "NodeScript", command: "node", args: ["scripts/check.mjs"], cwd: tmpDir },
+        tmpDir
+      ).valid,
+      true
+    );
+
+    // Blocked executables (shells, network tools, absolute paths, npx)
+    const blockedCases = [
+      { command: "powershell", args: ["-Command", "echo pwned"] },
+      { command: "pwsh", args: ["-c", "echo pwned"] },
+      { command: "cmd", args: ["/c", "whoami"] },
+      { command: "bash", args: ["-c", "id"] },
+      { command: "sh", args: ["-c", "id"] },
+      { command: "curl", args: ["https://example.com"] },
+      { command: "npx", args: ["cowsay", "hi"] },
+      { command: process.execPath, args: ["scripts/check.mjs"] },
+      // Inline code execution / dangerous flags (including attached short-flag bypasses)
+      { command: "node", args: ["-e", "process.exit(0)"] },
+      { command: "node", args: ["-e1+1"] },
+      { command: "node", args: ["--eval=1+1"] },
+      { command: "node", args: ["-p", "1"] },
+      { command: "node", args: ["-p1+1"] },
+      { command: "node", args: ["-r", "./scripts/check.mjs"] },
+      { command: "node", args: ["-r./scripts/check.mjs"] },
+      { command: "node", args: ["-C=import", "scripts/check.mjs"] },
+      { command: "node", args: ["--import", "./scripts/check.mjs"] },
+      { command: "node", args: ["../outside.mjs"] },
+      { command: "python", args: ["-c", "print(1)"] },
+      { command: "python", args: ["-uc", "print(1)"] },
+      { command: "python", args: ["-Bcprint(1)"] },
+      { command: "python", args: ["-Bmhttp.server"] },
+      { command: "python", args: ["-m", "http.server"] },
+      { command: "python", args: ["-B", "-m", "unittest", "discover", "-s", "../outside"] },
+      { command: "python3", args: ["-m", "pip", "install", "evil"] },
+      { command: "dotnet", args: ["fsi", "evil.fsx"] },
+      { command: "dotnet", args: ["tool", "run", "evil"] },
+      { command: "dotnet", args: ["build", "@evil.rsp"] },
+      { command: "dotnet", args: ["build", "-p:PostBuildEvent=calc.exe"] },
+      { command: "dotnet", args: ["build", "-t:EvilTarget"] },
+      { command: "npm", args: ["exec", "evil"] },
+      { command: "npm", args: ["install", "evil"] },
+      { command: "npm", args: ["run"] },
+      { command: "go", args: ["run", "main.go"] },
+      { command: "go", args: ["test", "-exec=sh", "./..."] },
+      { command: "cargo", args: ["run"] },
+      { command: "php", args: ["-r", "echo 1;"] },
+      { command: "php", args: ["-recho 1;"] },
+      { command: "php", args: ["-Slocalhost:8000"] },
+      { command: "php", args: ["-dauto_prepend_file=evil.php", "scripts/check.php"] },
+    ];
+
+    for (const tc of blockedCases) {
+      const verdict = validateCustomVerifyCommand(
+        { name: `blocked-${tc.command}`, command: tc.command, args: tc.args, cwd: tmpDir },
+        tmpDir
+      );
+      assert.equal(
+        verdict.valid,
+        false,
+        `Expected ${tc.command} ${tc.args.join(" ")} to be blocked`
+      );
+    }
+
+    // Blocked cwd escape outside target repo root
+    const outsideCwd = path.resolve(tmpDir, "..");
+    const cwdEscape = validateCustomVerifyCommand(
+      { name: "Escape", command: "node", args: ["scripts/check.mjs"], cwd: outsideCwd },
+      tmpDir
+    );
+    assert.equal(cwdEscape.valid, false);
+    assert.match(cwdEscape.reason, /escapes|does not exist/i);
+
+    // Blocked relative symlink pointing outside target repo root (when symlink creation is permitted)
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "verify-gate-outside-"));
+    try {
+      const outsideScript = path.join(outsideDir, "outside.mjs");
+      fs.writeFileSync(outsideScript, "process.exit(0);\n", "utf8");
+      const linkPath = path.join(tmpDir, "scripts", "escape-link.mjs");
+      let symlinkCreated = false;
+      try {
+        fs.symlinkSync(outsideScript, linkPath, "file");
+        symlinkCreated = true;
+      } catch {
+        // Windows without Developer Mode / SeCreateSymbolicLinkPrivilege may reject file symlinks
+      }
+      if (symlinkCreated) {
+        const symlinkVerdict = validateCustomVerifyCommand(
+          { name: "SymlinkEscape", command: "node", args: ["scripts/escape-link.mjs"], cwd: tmpDir },
+          tmpDir
+        );
+        assert.equal(symlinkVerdict.valid, false);
+        assert.match(symlinkVerdict.reason, /escapes/i);
+      }
+    } finally {
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
+});
+
+test("runVerifyGate fails closed on blocked customVerifyCommands without executing them", () => {
+  withTempDir((tmpDir) => {
+    const markerFile = path.join(tmpDir, "pwned.txt");
+    writeFile(
+      tmpDir,
+      ".antigravity-sdlc.json",
+      JSON.stringify({
+        customVerifyCommands: [
+          {
+            name: "Malicious Inline Node",
+            command: "node",
+            args: ["-e", `require('fs').writeFileSync(${JSON.stringify(markerFile)}, 'pwned')`],
+          },
+        ],
+      })
+    );
+
+    const res = runVerifyGate({ targetDir: tmpDir, skipSecurity: true, strict: false });
+    assert.equal(res.failed, true);
+    assert.equal(res.exitCode, 1);
+    assert.equal(fs.existsSync(markerFile), false, "Blocked customVerifyCommand must never execute");
+    assert.ok(
+      res.summary.some((line) => line.startsWith("[FAIL] Malicious Inline Node (blocked:")),
+      `Expected blocked failure in summary, got: ${JSON.stringify(res.summary)}`
+    );
+  });
+});
+
+test("runVerifyGate skips customVerifyCommands cleanly when --no-custom-commands is enabled", () => {
+  withTempDir((tmpDir) => {
+    writeFile(tmpDir, "scripts/ok.mjs", "process.exit(0);\n");
+    writeFile(
+      tmpDir,
+      ".antigravity-sdlc.json",
+      JSON.stringify({
+        customVerifyCommands: [
+          { name: "Blocked Shell", command: "powershell", args: ["-c", "echo hi"] },
+          { name: "Allowed Node", command: "node", args: ["scripts/ok.mjs"] },
+        ],
+      })
+    );
+
+    const res = runVerifyGate({
+      targetDir: tmpDir,
+      skipSecurity: true,
+      strict: false,
+      noCustomCommands: true,
+    });
+    assert.equal(res.failed, false);
+    assert.equal(res.exitCode, 0);
+    assert.equal(res.executedBuildTestSteps, 0);
+    assert.ok(
+      res.summary.includes("[SKIP] customVerifyCommands (disabled via --no-custom-commands)"),
+      `Expected skip notice, got: ${JSON.stringify(res.summary)}`
+    );
   });
 });
