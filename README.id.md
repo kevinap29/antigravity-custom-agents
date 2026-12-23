@@ -113,7 +113,7 @@ antigravity-custom-agents/
 │   └── qa-auditor.md           # Core Subagent: Auditor kualitas kode, build, security & parity
 ├── plugins/                    # 2 plugin Antigravity independen
 │   ├── antigravity-sdlc/       # Bundle SDLC modular (skills, rules, PreToolUse guardrails)
-│   │   ├── plugin.json         # Metadata plugin (v2.4.1)
+│   │   ├── plugin.json         # Metadata plugin (v2.5.0)
 │   │   ├── hooks.json          # Konfigurasi hook PreToolUse (path di-resolve saat install)
 │   │   ├── hooks/
 │   │   │   ├── sdlc-guardrails.mjs # Entrypoint guardrail (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
@@ -144,8 +144,7 @@ antigravity-custom-agents/
 │   ├── i18n.catalog.json       # Katalog pesan EN/ID kanonis (Single Source of Truth)
 │   ├── i18n.ps1                # Loader & resolver i18n (PowerShell)
 │   ├── i18n.sh                 # Loader & resolver i18n (Bash 3.2+)
-│   ├── qdrant-tunnel.ps1       # Auto-reconnecting SSH tunnel (env/param-based)
-│   └── qdrant-tunnel-hidden.vbs# Launcher hidden Task Scheduler (%USERPROFILE%)
+│   └── qdrant-tunnel.ps1       # Auto-reconnecting SSH tunnel (env/param-based)
 ├── tests/                      # Unit test otomatis & rule-drift (node --test + unittest)
 │   ├── sdlc-guardrails.test.mjs # Regression test hook guardrail, preset & fail-closed
 │   ├── verify-gate.test.mjs     # Test monorepo, extra stack, custom command & plan hygiene
@@ -168,7 +167,7 @@ antigravity-custom-agents/
 │   ├── AGENTS.md               # Template instruksi & konvensi proyek
 │   ├── GEMINI.md               # Template Personal Developer Profile (dipasang ke ~/.gemini/)
 │   └── agy-fast.AGENTS.local.md# Guardrail bridge SDLC terkelola untuk plugin opsional agy-fast
-├── bundle.manifest.json        # Manifest SSOT bundle (v2.4.1 agent, stack packs, file plugin)
+├── bundle.manifest.json        # Manifest SSOT bundle (v2.5.0 agent, stack packs, file plugin)
 ├── AGENTS.md                   # Konvensi engineering & perintah verifikasi repo (<= 4 KB)
 ├── CHANGELOG.md                # Riwayat rilis (Keep a Changelog)
 ├── CHEATSHEET.md / .id.md      # Contoh prompt nyata (English & Bahasa Indonesia)
@@ -201,7 +200,7 @@ antigravity-custom-agents/
 
 ### Daftar Plugin (2 Plugin Modular)
 
-1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.4.1):**
+1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.5.0):**
    - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Pola implementasi & verifikasi statis proyek legacy .NET Framework 4.x / ASP.NET WebForms (`.csproj` non-SDK, sinkronisasi `.designer.cs`, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: Panduan implementasi SvelteKit (Svelte 4 vs Svelte 5 runes) dan .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, target build).
@@ -232,9 +231,9 @@ Installer v2.0+ memisahkan instalasi menjadi **Core** (wajib: `agents/`, `plugin
 - **Add-on A (Security Scanners):** `gitleaks` & `trivy` (via `winget` di Windows; `semgrep` otomatis di-skip di Windows karena tidak didukung native, namun tersedia di Linux/macOS).
 - **Add-on B (Central Memory MCP / Qdrant — 3 Mode):** Menyalin `mcp/` & `memory/`, cek Python 3 terlebih dahulu, opsi `.venv` + `requirements.txt`, serta pilihan 3 mode Qdrant:
   - **`Local` (Embedded — Default):** Zero-setup tanpa VPS/Docker/service; menyimpan vector di `~/.gemini/memory/qdrant_local` via env `QDRANT_LOCAL_PATH` (otomatis skip Add-on C).
-  - **`Localhost` (Native Server `127.0.0.1:6333`):** Mengunduh binary resmi Qdrant ke `~/.gemini/bin/` + `qdrant-config.yaml` untuk multi-session & Web Dashboard lokal tanpa Docker (otomatis skip Add-on C).
+  - **`Localhost` (Native Server `127.0.0.1:6333`):** Mengunduh binary rilis resmi Qdrant versi ter-pin (`v1.21.0`, dukungan override opsional `ANTIGRAVITY_QDRANT_VERSION` / `ANTIGRAVITY_QDRANT_SHA256`) dengan verifikasi SHA-256 fail-closed ke `~/.gemini/bin/` + `qdrant-config.yaml` untuk multi-session & Web Dashboard lokal tanpa Docker (otomatis skip Add-on C).
   - **`Remote` (VPS):** Menggunakan `QDRANT_URL` + `QDRANT_API_KEY` (menawarkan Add-on C SSH Tunnel di Windows).
-- **Add-on C (Qdrant SSH Tunnel Auto-Start — Khusus Windows, Mode `Remote`):** Menyalin `scripts/qdrant-tunnel.ps1` & `scripts/qdrant-tunnel-hidden.vbs` untuk lingkungan jaringan kantor/restricted.
+- **Add-on C (Qdrant SSH Tunnel Auto-Start — Khusus Windows, Mode `Remote`):** Menyalin `scripts/qdrant-tunnel.ps1` untuk lingkungan jaringan kantor/restricted.
 
 Pilihan (`uiLanguage`, `centralMemory`, `qdrantMode`, `sshTunnel`, `responseLanguage`) disimpan di `~/.gemini/.addons.json` agar `update`, `verify`, dan `uninstall` otomatis memakai ulang bahasa CLI serta modul yang Anda pilih.
 
@@ -311,8 +310,8 @@ winget install AquaSecurity.Trivy
    ```
 2. Buat Task di **Windows Task Scheduler** bernama `Antigravity-Qdrant-Tunnel`:
    - **Trigger:** *At log on* (user Anda).
-   - **Action:** *Start a program* → Program: `wscript.exe`, Arguments: `"%USERPROFILE%\.gemini\scripts\qdrant-tunnel-hidden.vbs"`.
-   - Tunnel akan berjalan 100% hidden di background (`127.0.0.1:6333` → VPS) dengan named Mutex single-instance guard dan auto-reconnect.
+   - **Action:** *Start a program* → Program: `pwsh.exe` (atau `powershell.exe`), Arguments: `-NoProfile -File "%USERPROFILE%\.gemini\scripts\qdrant-tunnel.ps1"` (atau jalankan `ssh.exe` langsung dengan `-N -L 127.0.0.1:6333:127.0.0.1:6333 <SSH_USER>@<VPS_IP>`).
+   - Tunnel berjalan (`127.0.0.1:6333` → VPS) dengan named Mutex single-instance guard dan auto-reconnect tanpa launcher hidden `wscript`/`.vbs` yang rawan AV/EDR.
 
 ### 4. Ringkasan Setup Qdrant Native (Non-Docker) di Ubuntu VPS
 Untuk VPS hemat RAM tanpa Docker:
@@ -387,7 +386,7 @@ bash uninstall.sh
     ]
   }
   ```
-  Nilai `"preset"` yang didukung: `"db-first-strict"` (default), `"code-first"`, dan `"third-party-relaxed"` (field eksplisit menimpa default preset). `allowDirectDbCli` menerima `boolean` atau array nama CLI huruf kecil (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` menerima `"strict" | "relaxed" | "off"`. Override env `SDLC_ALLOW_EF_MIGRATIONS=1`, `SDLC_ALLOW_DB_CLI=1`, dan `SDLC_GUARDRAIL_FAIL_CLOSED=1` (tolak payload stdin hook yang korup alih-alih fail-open) juga didukung. Aturan keamanan Git/wipe destruktif **tidak pernah** bisa di-bypass. *(Batas Keamanan: Hook `PreToolUse` adalah jaring pengaman deterministik untuk LLM, bukan pengganti aturan branch protection di GitHub/GitLab.)*
+  Nilai `"preset"` yang didukung: `"db-first-strict"` (default), `"code-first"`, dan `"third-party-relaxed"` (field eksplisit menimpa default preset). `allowDirectDbCli` menerima `boolean` atau array nama CLI huruf kecil (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` menerima `"strict" | "relaxed" | "off"`. `customVerifyCommands` di `verify-gate.mjs` dibatasi ketat ke nama executable build/test dalam allowlist (`dotnet`, `npm`, `node`, `python`/`python3`, `pytest`, `go`, `cargo`, `composer`, `mvn`, `gradle`, `php`, `tsc`, `eslint`, `vitest`, `ruff`, `mypy`) dengan blokir flag inline-eval, pembatasan `cwd` di dalam root repo, dan validasi `sdlc-guardrails.mjs` (gunakan `--no-custom-commands` untuk menonaktifkan `customVerifyCommands` pada runner remote). Override env `SDLC_ALLOW_EF_MIGRATIONS=1`, `SDLC_ALLOW_DB_CLI=1`, dan `SDLC_GUARDRAIL_FAIL_CLOSED=1` (tolak payload stdin hook yang korup alih-alih fail-open) juga didukung. Aturan keamanan Git/wipe destruktif **tidak pernah** bisa di-bypass. *(Batas Keamanan: Hook `PreToolUse` adalah jaring pengaman deterministik untuk LLM, bukan pengganti aturan branch protection di GitHub/GitLab.)*
 - **Mode Lite, Stack Packs & Ekspor Lintas IDE (`scripts/cli.mjs`, `scripts/export-agents.mjs`):**
   - **Mode Lite (`-Lite` / `--lite`):** Menginstal Core agent netral-stack (`team-lead`, `pr-fixer`, `code-explorer`, `devops-release`, `ui-prototyper`, `qa-auditor`, `fullstack-engineer`), `plugins/antigravity-sdlc/` (termasuk 5 Core `skills/*/SKILL.md`: `dotnet-webforms-patterns`, `frontend-mobile-patterns`, `portainer-harbor-deploy`, `dotnet-cqrs-patterns`, `db-sql-patterns`), dan `templates/GEMINI.md` tanpa RTK, Central Memory, maupun scanner keamanan.
   - **Stack Add-ons Opsional (`-Stacks` / `--stacks=all|none|dotnet,webforms,frontend-mobile,db` & `-AddStacks` / `--add-stacks=`):** Aktifkan/nonaktifkan agent spesialis (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`) sesuai kebutuhan sambil tetap menjaga fallback `fullstack-engineer` + Core `SKILL.md`.

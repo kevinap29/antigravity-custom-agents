@@ -3,7 +3,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const IGNORED_DIRS = new Set([
   ".git",
@@ -316,6 +316,524 @@ function splitCommandString(raw) {
   return parts;
 }
 
+const ALLOWED_CUSTOM_VERIFY_EXECUTABLES = new Set([
+  "dotnet",
+  "npm",
+  "node",
+  "python",
+  "python3",
+  "pytest",
+  "go",
+  "cargo",
+  "composer",
+  "mvn",
+  "gradle",
+  "php",
+  "tsc",
+  "eslint",
+  "vitest",
+  "ruff",
+  "mypy",
+]);
+
+const ALLOWED_PYTHON_MODULES = new Set([
+  "unittest",
+  "pytest",
+  "py_compile",
+  "mypy",
+  "ruff",
+]);
+
+const ALLOWED_NPM_SUBCOMMANDS = new Set(["test", "run", "run-script"]);
+const ALLOWED_GO_SUBCOMMANDS = new Set(["test", "vet", "build", "list", "version"]);
+const ALLOWED_CARGO_SUBCOMMANDS = new Set(["test", "check", "clippy", "fmt", "build", "metadata"]);
+const ALLOWED_COMPOSER_SUBCOMMANDS = new Set(["test", "validate", "check-platform-reqs"]);
+const ALLOWED_DOTNET_SUBCOMMANDS = new Set([
+  "build",
+  "test",
+  "format",
+  "restore",
+  "clean",
+  "list",
+  "pack",
+  "publish",
+]);
+const SAFE_DOTNET_MSBUILD_PROPERTIES = new Set([
+  "configuration",
+  "targetframework",
+  "platform",
+  "runtimeidentifier",
+  "treatwarningsaserrors",
+  "nowarn",
+  "usesharedcompilation",
+  "continuousintegrationbuild",
+  "deterministic",
+  "selfcontained",
+  "publishsinglefile",
+]);
+
+function hasControlChars(str) {
+  return typeof str === "string" && /[\0\r\n]/.test(str);
+}
+
+function isPathContained(rootDir, targetPath, options = {}) {
+  const { mustExist = false } = options;
+  const resolvedRoot = path.resolve(rootDir);
+  const resolvedTarget = path.resolve(targetPath);
+
+  const normalizeForCompare = (p) => (process.platform === "win32" ? p.toLowerCase() : p);
+  const rootCmp = normalizeForCompare(resolvedRoot);
+  const targetCmp = normalizeForCompare(resolvedTarget);
+  if (targetCmp !== rootCmp && !targetCmp.startsWith(rootCmp + path.sep)) {
+    return false;
+  }
+
+  let realRoot;
+  try {
+    realRoot = fs.realpathSync(resolvedRoot);
+  } catch {
+    return false;
+  }
+
+  if (mustExist) {
+    if (!fs.existsSync(resolvedTarget)) {
+      return false;
+    }
+    try {
+      const realTarget = fs.realpathSync(resolvedTarget);
+      const rRootCmp = normalizeForCompare(realRoot);
+      const rTargetCmp = normalizeForCompare(realTarget);
+      return rTargetCmp === rRootCmp || rTargetCmp.startsWith(rRootCmp + path.sep);
+    } catch {
+      return false;
+    }
+  }
+
+  // Fail closed on dangling symlinks pointing outside root
+  try {
+    if (fs.lstatSync(resolvedTarget).isSymbolicLink()) {
+      const realTarget = fs.realpathSync(resolvedTarget);
+      const rRootCmp = normalizeForCompare(realRoot);
+      const rTargetCmp = normalizeForCompare(realTarget);
+      return rTargetCmp === rRootCmp || rTargetCmp.startsWith(rRootCmp + path.sep);
+    }
+  } catch (err) {
+    if (err && err.code !== "ENOENT") {
+      return false;
+    }
+  }
+
+  // Walk up to deepest existing ancestor to catch symlink/junction escapes for non-existent paths
+  let probe = resolvedTarget;
+  while (!fs.existsSync(probe)) {
+    const parent = path.dirname(probe);
+    if (parent === probe) {
+      return false;
+    }
+    probe = parent;
+  }
+  try {
+    const realProbe = fs.realpathSync(probe);
+    const rRootCmp = normalizeForCompare(realRoot);
+    const rProbeCmp = normalizeForCompare(realProbe);
+    return rProbeCmp === rRootCmp || rProbeCmp.startsWith(rRootCmp + path.sep);
+  } catch {
+    return false;
+  }
+}
+
+function resolveSdlcGuardrailsScriptPath() {
+  const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+  const candidates = [
+    path.resolve(scriptDir, "../hooks/sdlc-guardrails.mjs"),
+    path.resolve(scriptDir, "../guardrails/sdlc-guardrails.mjs"),
+    path.resolve(scriptDir, "../config/plugins/antigravity-sdlc/hooks/sdlc-guardrails.mjs"),
+  ];
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+function formatCommandLineForGuardrail(command, args) {
+  const quoteArg = (token) => {
+    if (token.length === 0) return '""';
+    if (!/[\s"'\\]/.test(token)) return token;
+    return `"${token.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+  };
+  return [command, ...args].map(quoteArg).join(" ");
+}
+
+function evaluateCustomCommandWithGuardrails(custom, resolvedDir) {
+  const guardrailScript = resolveSdlcGuardrailsScriptPath();
+  if (!guardrailScript) {
+    return { valid: true };
+  }
+
+  const commandLine = formatCommandLineForGuardrail(custom.command, custom.args);
+  const payload = JSON.stringify({
+    cwd: custom.cwd || resolvedDir,
+    tool_input: { CommandLine: commandLine },
+  });
+
+  const res = spawnSync(process.execPath, [guardrailScript], {
+    input: payload,
+    env: { ...process.env, SDLC_GUARDRAIL_FAIL_CLOSED: "1" },
+    encoding: "utf8",
+    shell: false,
+    timeout: 5000,
+  });
+
+  if (res.error || res.status !== 0) {
+    return {
+      valid: false,
+      reason: `SDLC guardrail hook failed to evaluate command (fail-closed): ${res.error?.message || `exit ${res.status}`}`,
+    };
+  }
+
+  const firstLine = (res.stdout || "").trim().split(/\r?\n/)[0]?.trim() || "";
+  let verdict;
+  try {
+    verdict = JSON.parse(firstLine);
+  } catch {
+    return {
+      valid: false,
+      reason: "SDLC guardrail hook returned invalid JSON verdict (fail-closed).",
+    };
+  }
+
+  if (verdict?.decision !== "allow") {
+    return {
+      valid: false,
+      reason: verdict?.reason || "Blocked by SDLC guardrail hook.",
+    };
+  }
+
+  return { valid: true };
+}
+
+function validateScriptPathArgs(args, cwd, resolvedDir, nonPathValueFlags = new Set()) {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === "--") {
+      break;
+    }
+    if (arg.startsWith("-")) {
+      if (nonPathValueFlags.has(arg.toLowerCase()) && !arg.includes("=")) {
+        i++;
+      }
+      continue;
+    }
+    const candidate = path.resolve(cwd, arg);
+    if (!isPathContained(resolvedDir, candidate)) {
+      return {
+        valid: false,
+        reason: `Argument path '${arg}' escapes target repository root.`,
+      };
+    }
+  }
+  return { valid: true };
+}
+
+function validateExecutableArgs(exe, args, cwd, resolvedDir) {
+  if (exe === "node") {
+    const blockedFlags = new Set([
+      "-e",
+      "--eval",
+      "-p",
+      "--print",
+      "-r",
+      "--require",
+      "--import",
+      "--loader",
+      "--experimental-loader",
+      "--input-type",
+      "--conditions",
+      "-i",
+      "--interactive",
+    ]);
+    for (const arg of args) {
+      if (arg === "--") break;
+      const lower = arg.toLowerCase();
+      const flagName = lower.includes("=") ? lower.slice(0, lower.indexOf("=")) : lower;
+      if (blockedFlags.has(flagName)) {
+        return { valid: false, reason: `Forbidden node flag '${arg}' in customVerifyCommands.` };
+      }
+      if (arg.startsWith("-") && !arg.startsWith("--")) {
+        const shortPrefix = arg.match(/^-([a-zA-Z]+)/)?.[1] || "";
+        if (/[epriC]/.test(shortPrefix)) {
+          return { valid: false, reason: `Forbidden node short flag '${arg}' in customVerifyCommands.` };
+        }
+      }
+    }
+    return validateScriptPathArgs(args, cwd, resolvedDir);
+  }
+
+  if (exe === "python" || exe === "python3") {
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (arg === "--") break;
+      if (arg === "-") {
+        return { valid: false, reason: "Reading Python code from stdin ('-') is forbidden in customVerifyCommands." };
+      }
+      const lower = arg.toLowerCase();
+      if (lower === "--command" || lower.startsWith("--command=")) {
+        return { valid: false, reason: `Forbidden inline Python flag '${arg}' in customVerifyCommands.` };
+      }
+      if (arg.startsWith("-") && !arg.startsWith("--")) {
+        const rawOpts = arg.slice(1);
+        for (let j = 0; j < rawOpts.length; j++) {
+          const ch = rawOpts[j];
+          if (ch === "c" || ch === "i") {
+            return {
+              valid: false,
+              reason: `Forbidden inline/interactive Python flag '${arg}' in customVerifyCommands.`,
+            };
+          }
+          if (ch === "m") {
+            const attachedMod = rawOpts.slice(j + 1);
+            const mod = attachedMod.length > 0 ? attachedMod : args[i + 1];
+            if (!mod || !ALLOWED_PYTHON_MODULES.has(mod.toLowerCase())) {
+              return {
+                valid: false,
+                reason: `Python module '${mod || ""}' is not in the safe test-runner allowlist (${Array.from(ALLOWED_PYTHON_MODULES).join(", ")}).`,
+              };
+            }
+            if (attachedMod.length === 0) {
+              i++;
+            }
+            break;
+          }
+          if (ch === "W" || ch === "X") {
+            if (j === rawOpts.length - 1) {
+              i++;
+            }
+            break;
+          }
+        }
+      }
+    }
+    return validateScriptPathArgs(args, cwd, resolvedDir, new Set(["-m", "-w", "-x"]));
+  }
+
+  if (exe === "php") {
+    for (let i = 0; i < args.length; i++) {
+      const arg = args[i];
+      if (arg === "--") break;
+      if (arg.startsWith("-") && !arg.startsWith("--")) {
+        const rawOpts = arg.slice(1);
+        for (let j = 0; j < rawOpts.length; j++) {
+          const ch = rawOpts[j];
+          if ("rRBEFSad".includes(ch)) {
+            return {
+              valid: false,
+              reason: `Forbidden inline/server php flag '${arg}' in customVerifyCommands.`,
+            };
+          }
+          if (ch === "f" || ch === "c" || ch === "z") {
+            break;
+          }
+        }
+      }
+    }
+    return validateScriptPathArgs(args, cwd, resolvedDir);
+  }
+
+  if (exe === "dotnet") {
+    if (args.length === 0) {
+      return { valid: false, reason: "dotnet customVerifyCommand requires an allowlisted subcommand." };
+    }
+    const sub = args[0].toLowerCase();
+    if (sub !== "--version" && sub !== "--info" && !ALLOWED_DOTNET_SUBCOMMANDS.has(sub)) {
+      return {
+        valid: false,
+        reason: `dotnet subcommand '${args[0]}' is not allowed in customVerifyCommands.`,
+      };
+    }
+    for (let i = 1; i < args.length; i++) {
+      const arg = args[i];
+      if (arg.startsWith("@")) {
+        return { valid: false, reason: `MSBuild response file '${arg}' is forbidden in customVerifyCommands.` };
+      }
+      const lower = arg.toLowerCase();
+      if (
+        lower === "-t" ||
+        lower === "/t" ||
+        lower === "--target" ||
+        lower.startsWith("-t:") ||
+        lower.startsWith("/t:") ||
+        lower.startsWith("--target:") ||
+        lower.startsWith("--target=")
+      ) {
+        return { valid: false, reason: `Custom MSBuild target flag '${arg}' is forbidden in customVerifyCommands.` };
+      }
+      if (
+        lower.startsWith("-p:") ||
+        lower.startsWith("/p:") ||
+        lower.startsWith("--property:") ||
+        lower.startsWith("--property=") ||
+        lower === "-p" ||
+        lower === "/p" ||
+        lower === "--property"
+      ) {
+        let propSpec = "";
+        if (lower === "-p" || lower === "/p" || lower === "--property") {
+          propSpec = args[i + 1] || "";
+          i++;
+        } else {
+          const sepIdx = arg.search(/[:=]/);
+          propSpec = sepIdx >= 0 ? arg.slice(sepIdx + 1) : "";
+        }
+        const pairs = propSpec.split(/[;,]/).filter((p) => p.trim().length > 0);
+        if (pairs.length === 0) {
+          return { valid: false, reason: `Invalid MSBuild property override '${arg}'.` };
+        }
+        for (const pair of pairs) {
+          const eqIdx = pair.indexOf("=");
+          const propName = (eqIdx >= 0 ? pair.slice(0, eqIdx) : pair).trim().toLowerCase();
+          if (!SAFE_DOTNET_MSBUILD_PROPERTIES.has(propName)) {
+            return {
+              valid: false,
+              reason: `MSBuild property '${propName}' is not in the safe allowlist.`,
+            };
+          }
+        }
+      }
+    }
+    return { valid: true };
+  }
+
+  if (exe === "npm") {
+    if (args.length === 0) {
+      return { valid: false, reason: "npm customVerifyCommand requires an allowlisted subcommand (test, run, run-script)." };
+    }
+    const sub = args[0].toLowerCase();
+    if (!ALLOWED_NPM_SUBCOMMANDS.has(sub)) {
+      return {
+        valid: false,
+        reason: `npm subcommand '${args[0]}' is not allowed in customVerifyCommands.`,
+      };
+    }
+    if ((sub === "run" || sub === "run-script") && (!args[1] || args[1].startsWith("-"))) {
+      return {
+        valid: false,
+        reason: `npm ${sub} requires an explicit script name.`,
+      };
+    }
+    for (const arg of args) {
+      const lower = arg.toLowerCase();
+      if (lower.startsWith("--script-shell") || lower.includes("file:")) {
+        return { valid: false, reason: `Forbidden npm argument '${arg}' in customVerifyCommands.` };
+      }
+    }
+    return { valid: true };
+  }
+
+  if (exe === "go") {
+    if (args.length === 0 || !ALLOWED_GO_SUBCOMMANDS.has(args[0].toLowerCase())) {
+      return {
+        valid: false,
+        reason: `go subcommand '${args[0] || ""}' is not allowed in customVerifyCommands.`,
+      };
+    }
+    for (const arg of args) {
+      const lower = arg.toLowerCase();
+      if (
+        lower === "-toolexec" ||
+        lower.startsWith("-toolexec=") ||
+        lower === "-exec" ||
+        lower.startsWith("-exec=")
+      ) {
+        return { valid: false, reason: `Forbidden go flag '${arg}' in customVerifyCommands.` };
+      }
+    }
+    return { valid: true };
+  }
+
+  if (exe === "cargo") {
+    if (args.length === 0 || !ALLOWED_CARGO_SUBCOMMANDS.has(args[0].toLowerCase())) {
+      return {
+        valid: false,
+        reason: `cargo subcommand '${args[0] || ""}' is not allowed in customVerifyCommands.`,
+      };
+    }
+    return { valid: true };
+  }
+
+  if (exe === "composer") {
+    if (args.length === 0 || !ALLOWED_COMPOSER_SUBCOMMANDS.has(args[0].toLowerCase())) {
+      return {
+        valid: false,
+        reason: `composer subcommand '${args[0] || ""}' is not allowed in customVerifyCommands.`,
+      };
+    }
+    return { valid: true };
+  }
+
+  return { valid: true };
+}
+
+/**
+ * Validates a `customVerifyCommands` entry against the executable allowlist,
+ * argument safety rules, `cwd` containment, and `sdlc-guardrails.mjs` (fail-closed).
+ */
+function validateCustomVerifyCommand(custom, resolvedDir) {
+  if (!custom || typeof custom !== "object") {
+    return { valid: false, reason: "Invalid customVerifyCommand entry." };
+  }
+
+  const rawCommand = typeof custom.command === "string" ? custom.command.trim() : "";
+  const args = Array.isArray(custom.args) ? custom.args : [];
+  const cwd = typeof custom.cwd === "string" && custom.cwd.trim().length > 0 ? custom.cwd : resolvedDir;
+
+  if (!rawCommand || hasControlChars(rawCommand) || hasControlChars(custom.name || "") || hasControlChars(cwd)) {
+    return { valid: false, reason: "Command contains empty value or control characters." };
+  }
+  for (const arg of args) {
+    if (typeof arg !== "string" || hasControlChars(arg)) {
+      return { valid: false, reason: "Command arguments contain invalid or control characters." };
+    }
+  }
+
+  if (rawCommand.includes("/") || rawCommand.includes("\\") || rawCommand.includes(":")) {
+    return {
+      valid: false,
+      reason: `Executable must be a bare allowlisted command name without path separators: '${rawCommand}'.`,
+    };
+  }
+
+  const exe = rawCommand.toLowerCase();
+  if (!ALLOWED_CUSTOM_VERIFY_EXECUTABLES.has(exe)) {
+    return {
+      valid: false,
+      reason: `Executable '${rawCommand}' is not in the customVerifyCommands allowlist.`,
+    };
+  }
+
+  if (!isPathContained(resolvedDir, cwd, { mustExist: true })) {
+    return {
+      valid: false,
+      reason: `Working directory '${cwd}' does not exist or escapes target repository root.`,
+    };
+  }
+  try {
+    if (!fs.statSync(cwd).isDirectory()) {
+      return { valid: false, reason: `Working directory '${cwd}' is not a directory.` };
+    }
+  } catch {
+    return { valid: false, reason: `Working directory '${cwd}' is not accessible.` };
+  }
+
+  const argValidation = validateExecutableArgs(exe, args, cwd, resolvedDir);
+  if (!argValidation.valid) {
+    return argValidation;
+  }
+
+  return evaluateCustomCommandWithGuardrails({ ...custom, command: rawCommand, args, cwd }, resolvedDir);
+}
+
 /**
  * Loads optional `customVerifyCommands` from `<targetDir>/.antigravity-sdlc.json`.
  * Supports `{ name?, command, args?, cwd? }` objects or simple string commands.
@@ -452,6 +970,7 @@ function parseArgs(argv) {
   let targetDir = ".";
   let skipSecurity = false;
   let strict = false;
+  let noCustomCommands = false;
   let positionalUsed = false;
 
   for (let i = 0; i < argv.length; i++) {
@@ -462,6 +981,10 @@ function parseArgs(argv) {
     }
     if (arg === "--strict") {
       strict = true;
+      continue;
+    }
+    if (arg === "--no-custom-commands") {
+      noCustomCommands = true;
       continue;
     }
     if (arg === "--target-dir") {
@@ -480,13 +1003,14 @@ function parseArgs(argv) {
     }
   }
 
-  return { targetDir, skipSecurity, strict };
+  return { targetDir, skipSecurity, strict, noCustomCommands };
 }
 
 function runVerifyGate(options = {}) {
   const targetDir = options.targetDir || ".";
   const skipSecurity = Boolean(options.skipSecurity);
   const strict = Boolean(options.strict);
+  const noCustomCommands = Boolean(options.noCustomCommands);
   const resolvedDir = path.resolve(targetDir);
 
   if (!fs.existsSync(resolvedDir) || !fs.statSync(resolvedDir).isDirectory()) {
@@ -694,8 +1218,22 @@ function runVerifyGate(options = {}) {
 
   // 3c. Custom Verify Commands (.antigravity-sdlc.json)
   const customCommands = loadCustomVerifyCommands(resolvedDir);
-  for (const custom of customCommands) {
-    runStep(custom.name, custom.command, custom.args, custom.cwd);
+  if (noCustomCommands) {
+    if (customCommands.length > 0) {
+      summary.push("[SKIP] customVerifyCommands (disabled via --no-custom-commands)");
+    }
+  } else {
+    for (const custom of customCommands) {
+      const validation = validateCustomVerifyCommand(custom, resolvedDir);
+      if (!validation.valid) {
+        const msg = `[FAIL] ${custom.name} (blocked: ${validation.reason})`;
+        console.error(msg);
+        failed = true;
+        summary.push(msg);
+        continue;
+      }
+      runStep(custom.name, custom.command, custom.args, custom.cwd);
+    }
   }
 
   // 4. Static Security Scanners (unless --skip-security)
@@ -785,12 +1323,14 @@ function main() {
 
 export {
   IGNORED_DIRS,
+  ALLOWED_CUSTOM_VERIFY_EXECUTABLES,
   findFilesByPredicate,
   detectDotnetProjects,
   selectSolutionTargets,
   detectNodeProjects,
   detectExtraStacks,
   loadCustomVerifyCommands,
+  validateCustomVerifyCommand,
   countActivePlans,
   parseArgs,
   runVerifyGate,
