@@ -106,6 +106,29 @@ class CentralMemoryMcpTests(unittest.TestCase):
                     with self.assertRaises(PermissionError):
                         central_memory_mcp._require_writer()
 
+    def test_default_agent_role_is_readonly_and_git_repo_path_is_validated(self) -> None:
+        source_text = (MCP_DIR / "central_memory_mcp.py").read_text(encoding="utf-8")
+        self.assertIn('os.environ.get("AGENT_ROLE", "readonly")', source_text)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            regular_file = tmp_path / "not-a-dir.txt"
+            regular_file.write_text("hi", encoding="utf-8")
+            missing_dir = tmp_path / "does-not-exist"
+
+            with mock.patch.object(central_memory_mcp.subprocess, "run") as run_mock:
+                for bad_path in ("", "   ", "-C", "--upload-pack=evil", "a\x00b", str(regular_file), str(missing_dir)):
+                    with self.subTest(bad_path=bad_path):
+                        self.assertIsNone(central_memory_mcp._resolve_git_repo_dir(bad_path))
+                        self.assertIsNone(central_memory_mcp._git_tree_hash(bad_path))
+                        self.assertIsNone(central_memory_mcp._blueprint_fingerprint(bad_path))
+                run_mock.assert_not_called()
+
+            self.assertEqual(
+                central_memory_mcp._resolve_git_repo_dir(str(tmp_path)),
+                str(tmp_path.resolve()),
+            )
+
     def test_memory_get_rules_scopes_and_missing_files(self) -> None:
         get_rules = _unwrap_tool(central_memory_mcp.memory_get_rules)
 
@@ -202,67 +225,88 @@ class CentralMemoryMcpTests(unittest.TestCase):
         new_depth2_dir = base_tree + "\n100644 blob ggg111\tsrc/billing/service.ts"
         new_depth1_dir = base_tree + "\n100644 blob hhh111\tdocs/guide.md"
 
-        def _fp_for(stdout: str) -> str | None:
-            completed = types.SimpleNamespace(returncode=0, stdout=stdout)
-            with mock.patch.object(central_memory_mcp.subprocess, "run", return_value=completed):
-                return central_memory_mcp._blueprint_fingerprint("/repo")
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_dir = str(Path(tmp).resolve())
 
-        fp_base = _fp_for(base_tree)
-        self.assertIsNotNone(fp_base)
-        self.assertTrue(fp_base.startswith("struct:"))
-        self.assertEqual(len(fp_base), len("struct:") + 16)
+            def _fp_for(stdout: str) -> str | None:
+                completed = types.SimpleNamespace(returncode=0, stdout=stdout)
+                with mock.patch.object(central_memory_mcp.subprocess, "run", return_value=completed):
+                    return central_memory_mcp._blueprint_fingerprint(repo_dir)
 
-        self.assertEqual(_fp_for(non_structural_edit), fp_base)
-        self.assertNotEqual(_fp_for(manifest_package_edit), fp_base)
-        self.assertNotEqual(_fp_for(manifest_csproj_edit), fp_base)
-        self.assertNotEqual(_fp_for(new_depth2_dir), fp_base)
-        self.assertNotEqual(_fp_for(new_depth1_dir), fp_base)
+            fp_base = _fp_for(base_tree)
+            self.assertIsNotNone(fp_base)
+            self.assertTrue(fp_base.startswith("struct:"))
+            self.assertEqual(len(fp_base), len("struct:") + 16)
+
+            self.assertEqual(_fp_for(non_structural_edit), fp_base)
+            self.assertNotEqual(_fp_for(manifest_package_edit), fp_base)
+            self.assertNotEqual(_fp_for(manifest_csproj_edit), fp_base)
+            self.assertNotEqual(_fp_for(new_depth2_dir), fp_base)
+            self.assertNotEqual(_fp_for(new_depth1_dir), fp_base)
 
     def test_blueprint_fingerprint_subdir_scoping_and_error_handling(self) -> None:
         self.assertIsNone(central_memory_mcp._blueprint_fingerprint(""))
 
-        fail_res = types.SimpleNamespace(returncode=128, stdout="")
-        with mock.patch.object(central_memory_mcp.subprocess, "run", return_value=fail_res):
-            self.assertIsNone(central_memory_mcp._blueprint_fingerprint("/not-a-repo"))
+        with tempfile.TemporaryDirectory() as tmp:
+            repo_dir = Path(tmp).resolve()
+            sub_dir = repo_dir / "services" / "api"
+            sub_dir.mkdir(parents=True, exist_ok=True)
+            resolved_repo = str(repo_dir)
 
-        # Nonexistent subdir returns empty ls-tree stdout with exit 0 -> must return None
-        empty_res = types.SimpleNamespace(returncode=0, stdout="   \n")
-        with mock.patch.object(central_memory_mcp.subprocess, "run", return_value=empty_res):
-            self.assertIsNone(central_memory_mcp._blueprint_fingerprint("/repo", subdir="missing/dir"))
+            fail_res = types.SimpleNamespace(returncode=128, stdout="")
+            with mock.patch.object(central_memory_mcp.subprocess, "run", return_value=fail_res):
+                self.assertIsNone(central_memory_mcp._blueprint_fingerprint(resolved_repo))
 
-        scoped_stdout = "\n".join(
-            [
-                "100644 blob 111aaa\tservices/api/package.json",
-                "100644 blob 222bbb\tservices/api/src/routes/health.ts",
-            ]
-        )
-        ok_res = types.SimpleNamespace(returncode=0, stdout=scoped_stdout)
-        for variant in ("services/api/", r"services\api", "./services/api", r".\services\api\\"):
-            with self.subTest(subdir=variant):
-                with mock.patch.object(
-                    central_memory_mcp.subprocess, "run", return_value=ok_res
-                ) as run_mock:
-                    fp_scoped = central_memory_mcp._blueprint_fingerprint("/repo", subdir=variant)
+            # Nonexistent subdir returns empty ls-tree stdout with exit 0 -> must return None
+            empty_res = types.SimpleNamespace(returncode=0, stdout="   \n")
+            with mock.patch.object(central_memory_mcp.subprocess, "run", return_value=empty_res):
+                self.assertIsNone(central_memory_mcp._blueprint_fingerprint(resolved_repo, subdir="missing/dir"))
 
-                self.assertEqual(
-                    run_mock.call_args.args[0],
-                    ["git", "-C", "/repo", "ls-tree", "-r", "HEAD", "--", "services/api"],
-                )
-                self.assertEqual(run_mock.call_args.kwargs.get("encoding"), "utf-8")
-                self.assertEqual(run_mock.call_args.kwargs.get("errors"), "replace")
+            scoped_stdout = "\n".join(
+                [
+                    "100644 blob 111aaa\tservices/api/package.json",
+                    "100644 blob 222bbb\tservices/api/src/routes/health.ts",
+                ]
+            )
+            ok_res = types.SimpleNamespace(returncode=0, stdout=scoped_stdout)
+            for variant in ("services/api/", r"services\api", "./services/api", r".\services\api\\"):
+                with self.subTest(subdir=variant):
+                    with mock.patch.object(
+                        central_memory_mcp.subprocess, "run", return_value=ok_res
+                    ) as run_mock:
+                        fp_scoped = central_memory_mcp._blueprint_fingerprint(resolved_repo, subdir=variant)
 
-        # Unscoped equivalent inside services/api should produce the exact same fingerprint
-        root_stdout = "\n".join(
-            [
-                "100644 blob 111aaa\tpackage.json",
-                "100644 blob 222bbb\tsrc/routes/health.ts",
-            ]
-        )
-        ok_root_res = types.SimpleNamespace(returncode=0, stdout=root_stdout)
-        with mock.patch.object(central_memory_mcp.subprocess, "run", return_value=ok_root_res):
-            fp_root = central_memory_mcp._blueprint_fingerprint("/repo/services/api", subdir=".")
+                    self.assertEqual(
+                        run_mock.call_args.args[0],
+                        [
+                            "git",
+                            "--no-pager",
+                            "-c",
+                            "core.fsmonitor=false",
+                            "-C",
+                            resolved_repo,
+                            "ls-tree",
+                            "-r",
+                            "HEAD",
+                            "--",
+                            "services/api",
+                        ],
+                    )
+                    self.assertEqual(run_mock.call_args.kwargs.get("encoding"), "utf-8")
+                    self.assertEqual(run_mock.call_args.kwargs.get("errors"), "replace")
 
-        self.assertEqual(fp_scoped, fp_root)
+            # Unscoped equivalent inside services/api should produce the exact same fingerprint
+            root_stdout = "\n".join(
+                [
+                    "100644 blob 111aaa\tpackage.json",
+                    "100644 blob 222bbb\tsrc/routes/health.ts",
+                ]
+            )
+            ok_root_res = types.SimpleNamespace(returncode=0, stdout=root_stdout)
+            with mock.patch.object(central_memory_mcp.subprocess, "run", return_value=ok_root_res):
+                fp_root = central_memory_mcp._blueprint_fingerprint(str(sub_dir), subdir=".")
+
+            self.assertEqual(fp_scoped, fp_root)
 
     def test_memory_search_flags_stale_blueprints_by_default_and_discards_when_disabled(self) -> None:
         search_fn = _unwrap_tool(central_memory_mcp.memory_search)
