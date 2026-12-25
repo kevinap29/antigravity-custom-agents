@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [2.5.1] - 2026-12-25
+
+### Security
+- **Least-privilege default & hardened `git -C` validation in `mcp/central_memory_mcp.py`:** Changed the default `AGENT_ROLE` from `"antigravity"` (writer) to `"readonly"` when unset, and added `_resolve_git_repo_dir` validation (rejecting empty strings, NUL bytes, leading `-`, and non-directory paths) plus `--no-pager -c core.fsmonitor=false` on `_git_tree_hash` and `_blueprint_fingerprint`.
+- **Fail-closed default in `plugins/antigravity-sdlc/hooks/sdlc-guardrails.mjs`:** Switched hook stdin parsing and runtime error handling to fail-closed by default (`SDLC_GUARDRAIL_FAIL_CLOSED !== "0"`), while retaining explicit `SDLC_GUARDRAIL_FAIL_CLOSED=0` opt-out for fail-open behavior.
+
+### Changed
+- Added regression tests covering default `readonly` role, `git -C` path validation, and fail-closed guardrail defaults in `tests/test_central_memory_mcp.py` and `tests/sdlc-guardrails.test.mjs`.
+- Bumped `bundle.manifest.json` (`bundleVersion`) and `plugins/antigravity-sdlc/plugin.json` (`version`) from `2.5.0` to `2.5.1`, and synced `README.md`, `README.id.md`, and `tests/test_central_memory_mcp.py`.
+
 ## [2.5.0] - 2026-12-24
 
 ### Security

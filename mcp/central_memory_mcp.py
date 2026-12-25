@@ -38,7 +38,7 @@ MEMORY_DIR = HUB_DIR / "memory"
 QDRANT_LOCAL_PATH = os.environ.get("QDRANT_LOCAL_PATH", "").strip()
 QDRANT_URL = os.environ.get("QDRANT_URL", "http://127.0.0.1:6333").rstrip("/")
 QDRANT_API_KEY = os.environ.get("QDRANT_API_KEY") or None
-AGENT_ROLE = os.environ.get("AGENT_ROLE", "antigravity").lower()
+AGENT_ROLE = os.environ.get("AGENT_ROLE", "readonly").strip().lower() or "readonly"
 COLLECTION_NAME = "agent_hub_memory"
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"
 EMBED_DIM = 384
@@ -132,13 +132,38 @@ def _normalize_subdir(subdir: str) -> str:
     return "" if clean in ("", ".") else clean
 
 
+def _resolve_git_repo_dir(repo_path: str) -> str | None:
+    if not isinstance(repo_path, str):
+        return None
+    cleaned = repo_path.strip()
+    if not cleaned or "\x00" in cleaned or cleaned.startswith("-"):
+        return None
+    try:
+        resolved = Path(cleaned).expanduser().resolve(strict=False)
+        if not resolved.is_dir():
+            return None
+    except OSError:
+        return None
+    return str(resolved)
+
+
 def _git_tree_hash(repo_path: str, subdir: str = ".") -> str | None:
-    if not repo_path:
+    resolved_repo = _resolve_git_repo_dir(repo_path)
+    if not resolved_repo:
         return None
     clean_subdir = _normalize_subdir(subdir)
     target = "HEAD^{tree}" if not clean_subdir else f"HEAD:{clean_subdir}"
     res = subprocess.run(
-        ["git", "-C", repo_path, "rev-parse", target],
+        [
+            "git",
+            "--no-pager",
+            "-c",
+            "core.fsmonitor=false",
+            "-C",
+            resolved_repo,
+            "rev-parse",
+            target,
+        ],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -154,10 +179,21 @@ def _is_structural_manifest(filename: str) -> bool:
 
 
 def _blueprint_fingerprint(repo_path: str, subdir: str = ".") -> str | None:
-    if not repo_path:
+    resolved_repo = _resolve_git_repo_dir(repo_path)
+    if not resolved_repo:
         return None
     clean_subdir = _normalize_subdir(subdir)
-    cmd = ["git", "-C", repo_path, "ls-tree", "-r", "HEAD"]
+    cmd = [
+        "git",
+        "--no-pager",
+        "-c",
+        "core.fsmonitor=false",
+        "-C",
+        resolved_repo,
+        "ls-tree",
+        "-r",
+        "HEAD",
+    ]
     if clean_subdir:
         cmd.extend(["--", clean_subdir])
     res = subprocess.run(

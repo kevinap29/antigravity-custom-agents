@@ -113,7 +113,7 @@ antigravity-custom-agents/
 │   └── qa-auditor.md           # Core Subagent: Auditor kualitas kode, build, security & parity
 ├── plugins/                    # 2 plugin Antigravity independen
 │   ├── antigravity-sdlc/       # Bundle SDLC modular (skills, rules, PreToolUse guardrails)
-│   │   ├── plugin.json         # Metadata plugin (v2.5.0)
+│   │   ├── plugin.json         # Metadata plugin (v2.5.1)
 │   │   ├── hooks.json          # Konfigurasi hook PreToolUse (path di-resolve saat install)
 │   │   ├── hooks/
 │   │   │   ├── sdlc-guardrails.mjs # Entrypoint guardrail (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
@@ -167,7 +167,7 @@ antigravity-custom-agents/
 │   ├── AGENTS.md               # Template instruksi & konvensi proyek
 │   ├── GEMINI.md               # Template Personal Developer Profile (dipasang ke ~/.gemini/)
 │   └── agy-fast.AGENTS.local.md# Guardrail bridge SDLC terkelola untuk plugin opsional agy-fast
-├── bundle.manifest.json        # Manifest SSOT bundle (v2.5.0 agent, stack packs, file plugin)
+├── bundle.manifest.json        # Manifest SSOT bundle (v2.5.1 agent, stack packs, file plugin)
 ├── AGENTS.md                   # Konvensi engineering & perintah verifikasi repo (<= 4 KB)
 ├── CHANGELOG.md                # Riwayat rilis (Keep a Changelog)
 ├── CHEATSHEET.md / .id.md      # Contoh prompt nyata (English & Bahasa Indonesia)
@@ -200,7 +200,7 @@ antigravity-custom-agents/
 
 ### Daftar Plugin (2 Plugin Modular)
 
-1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.5.0):**
+1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.5.1):**
    - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Pola implementasi & verifikasi statis proyek legacy .NET Framework 4.x / ASP.NET WebForms (`.csproj` non-SDK, sinkronisasi `.designer.cs`, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: Panduan implementasi SvelteKit (Svelte 4 vs Svelte 5 runes) dan .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, target build).
@@ -386,7 +386,7 @@ bash uninstall.sh
     ]
   }
   ```
-  Nilai `"preset"` yang didukung: `"db-first-strict"` (default), `"code-first"`, dan `"third-party-relaxed"` (field eksplisit menimpa default preset). `allowDirectDbCli` menerima `boolean` atau array nama CLI huruf kecil (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` menerima `"strict" | "relaxed" | "off"`. `customVerifyCommands` di `verify-gate.mjs` dibatasi ketat ke nama executable build/test dalam allowlist (`dotnet`, `npm`, `node`, `python`/`python3`, `pytest`, `go`, `cargo`, `composer`, `mvn`, `gradle`, `php`, `tsc`, `eslint`, `vitest`, `ruff`, `mypy`) dengan blokir flag inline-eval, pembatasan `cwd` di dalam root repo, dan validasi `sdlc-guardrails.mjs` (gunakan `--no-custom-commands` untuk menonaktifkan `customVerifyCommands` pada runner remote). Override env `SDLC_ALLOW_EF_MIGRATIONS=1`, `SDLC_ALLOW_DB_CLI=1`, dan `SDLC_GUARDRAIL_FAIL_CLOSED=1` (tolak payload stdin hook yang korup alih-alih fail-open) juga didukung. Aturan keamanan Git/wipe destruktif **tidak pernah** bisa di-bypass. *(Batas Keamanan: Hook `PreToolUse` adalah jaring pengaman deterministik untuk LLM, bukan pengganti aturan branch protection di GitHub/GitLab.)*
+  Nilai `"preset"` yang didukung: `"db-first-strict"` (default), `"code-first"`, dan `"third-party-relaxed"` (field eksplisit menimpa default preset). `allowDirectDbCli` menerima `boolean` atau array nama CLI huruf kecil (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` menerima `"strict" | "relaxed" | "off"`. `customVerifyCommands` di `verify-gate.mjs` dibatasi ketat ke nama executable build/test dalam allowlist (`dotnet`, `npm`, `node`, `python`/`python3`, `pytest`, `go`, `cargo`, `composer`, `mvn`, `gradle`, `php`, `tsc`, `eslint`, `vitest`, `ruff`, `mypy`) dengan blokir flag inline-eval, pembatasan `cwd` di dalam root repo, dan validasi `sdlc-guardrails.mjs` (gunakan `--no-custom-commands` untuk menonaktifkan `customVerifyCommands` pada runner remote). Override env `SDLC_ALLOW_EF_MIGRATIONS=1`, `SDLC_ALLOW_DB_CLI=1`, dan `SDLC_GUARDRAIL_FAIL_CLOSED=0` (opt-out dari default fail-closed untuk payload stdin hook yang korup) juga didukung. Aturan keamanan Git/wipe destruktif **tidak pernah** bisa di-bypass. *(Batas Keamanan: Hook `PreToolUse` adalah jaring pengaman deterministik untuk LLM, bukan pengganti aturan branch protection di GitHub/GitLab.)*
 - **Mode Lite, Stack Packs & Ekspor Lintas IDE (`scripts/cli.mjs`, `scripts/export-agents.mjs`):**
   - **Mode Lite (`-Lite` / `--lite`):** Menginstal Core agent netral-stack (`team-lead`, `pr-fixer`, `code-explorer`, `devops-release`, `ui-prototyper`, `qa-auditor`, `fullstack-engineer`), `plugins/antigravity-sdlc/` (termasuk 5 Core `skills/*/SKILL.md`: `dotnet-webforms-patterns`, `frontend-mobile-patterns`, `portainer-harbor-deploy`, `dotnet-cqrs-patterns`, `db-sql-patterns`), dan `templates/GEMINI.md` tanpa RTK, Central Memory, maupun scanner keamanan.
   - **Stack Add-ons Opsional (`-Stacks` / `--stacks=all|none|dotnet,webforms,frontend-mobile,db` & `-AddStacks` / `--add-stacks=`):** Aktifkan/nonaktifkan agent spesialis (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`) sesuai kebutuhan sambil tetap menjaga fallback `fullstack-engineer` + Core `SKILL.md`.

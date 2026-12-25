@@ -34,7 +34,7 @@ function deny(reason) {
 }
 
 function isFailClosedEnabled() {
-  return process.env.SDLC_GUARDRAIL_FAIL_CLOSED === "1";
+  return process.env.SDLC_GUARDRAIL_FAIL_CLOSED !== "0";
 }
 
 function evaluateCommandLine(commandLine, optionsOrDepth = {}, depthArg = 0) {
@@ -177,7 +177,7 @@ function handleStdinPayload(raw, options = {}) {
       ? {
           decision: "deny",
           reason:
-            "[SDLC Guardrail] Empty or unreadable hook stdin payload blocked (SDLC_GUARDRAIL_FAIL_CLOSED=1).",
+            "[SDLC Guardrail] Empty or unreadable hook stdin payload blocked (fail-closed; set SDLC_GUARDRAIL_FAIL_CLOSED=0 to allow).",
         }
       : { decision: "allow" };
   }
@@ -190,7 +190,7 @@ function handleStdinPayload(raw, options = {}) {
       ? {
           decision: "deny",
           reason:
-            "[SDLC Guardrail] Malformed JSON hook payload blocked (SDLC_GUARDRAIL_FAIL_CLOSED=1).",
+            "[SDLC Guardrail] Malformed JSON hook payload blocked (fail-closed; set SDLC_GUARDRAIL_FAIL_CLOSED=0 to allow).",
         }
       : { decision: "allow" };
   }
@@ -200,7 +200,7 @@ function handleStdinPayload(raw, options = {}) {
       ? {
           decision: "deny",
           reason:
-            "[SDLC Guardrail] Invalid hook payload object blocked (SDLC_GUARDRAIL_FAIL_CLOSED=1).",
+            "[SDLC Guardrail] Invalid hook payload object blocked (fail-closed; set SDLC_GUARDRAIL_FAIL_CLOSED=0 to allow).",
         }
       : { decision: "allow" };
   }
@@ -233,7 +233,7 @@ async function main() {
     raw = await readStdin();
   } catch {
     if (isFailClosedEnabled()) {
-      deny("[SDLC Guardrail] Failed to read hook stdin payload (SDLC_GUARDRAIL_FAIL_CLOSED=1).");
+      deny("[SDLC Guardrail] Failed to read hook stdin payload (fail-closed; set SDLC_GUARDRAIL_FAIL_CLOSED=0 to allow).");
     } else {
       allow();
     }
@@ -263,7 +263,7 @@ const isDirectRun =
 if (isDirectRun) {
   main().catch(() => {
     if (isFailClosedEnabled()) {
-      deny("[SDLC Guardrail] Unexpected hook runtime error blocked (SDLC_GUARDRAIL_FAIL_CLOSED=1).");
+      deny("[SDLC Guardrail] Unexpected hook runtime error blocked (fail-closed; set SDLC_GUARDRAIL_FAIL_CLOSED=0 to allow).");
     } else {
       allow();
     }

@@ -867,22 +867,29 @@ test("resolves .antigravity-sdlc.json presets (db-first-strict, code-first, thir
   }
 });
 
-test("SDLC_GUARDRAIL_FAIL_CLOSED=1 denies malformed JSON stdin while default stays fail-open allow", () => {
+test("sdlc-guardrails defaults to fail-closed on malformed/empty stdin and supports SDLC_GUARDRAIL_FAIL_CLOSED=0 opt-out", () => {
   const prev = process.env.SDLC_GUARDRAIL_FAIL_CLOSED;
   try {
-    // Unit-level handleStdinPayload checks
+    // 1. Default (env unset) fails closed
     delete process.env.SDLC_GUARDRAIL_FAIL_CLOSED;
+    const defaultMalformed = handleStdinPayload("{not-valid-json");
+    assert.equal(defaultMalformed.decision, "deny");
+    assert.match(defaultMalformed.reason, /fail-closed/i);
+
+    const defaultEmpty = handleStdinPayload("   ");
+    assert.equal(defaultEmpty.decision, "deny");
+    assert.match(defaultEmpty.reason, /fail-closed/i);
+
+    // 2. Explicit SDLC_GUARDRAIL_FAIL_CLOSED=1 stays fail-closed
+    process.env.SDLC_GUARDRAIL_FAIL_CLOSED = "1";
+    const explicitClosed = handleStdinPayload("{not-valid-json");
+    assert.equal(explicitClosed.decision, "deny");
+    assert.match(explicitClosed.reason, /Malformed JSON/);
+
+    // 3. Explicit SDLC_GUARDRAIL_FAIL_CLOSED=0 opts into fail-open allow
+    process.env.SDLC_GUARDRAIL_FAIL_CLOSED = "0";
     assert.deepEqual(handleStdinPayload("{not-valid-json"), { decision: "allow" });
     assert.deepEqual(handleStdinPayload(""), { decision: "allow" });
-
-    process.env.SDLC_GUARDRAIL_FAIL_CLOSED = "1";
-    const malformedRes = handleStdinPayload("{not-valid-json");
-    assert.equal(malformedRes.decision, "deny");
-    assert.match(malformedRes.reason, /SDLC_GUARDRAIL_FAIL_CLOSED=1/);
-
-    const emptyRes = handleStdinPayload("   ");
-    assert.equal(emptyRes.decision, "deny");
-    assert.match(emptyRes.reason, /SDLC_GUARDRAIL_FAIL_CLOSED=1/);
 
     // Subprocess E2E verification via stdin
     const envDefault = { ...process.env };
@@ -893,17 +900,17 @@ test("SDLC_GUARDRAIL_FAIL_CLOSED=1 denies malformed JSON stdin while default sta
       env: envDefault,
     });
     assert.equal(defaultRun.status, 0);
-    assert.deepEqual(JSON.parse(defaultRun.stdout.trim()), { decision: "allow" });
+    const parsedDefault = JSON.parse(defaultRun.stdout.trim());
+    assert.equal(parsedDefault.decision, "deny");
+    assert.match(parsedDefault.reason, /Malformed JSON/);
 
-    const failClosedRun = spawnSync(process.execPath, [HOOK_SCRIPT_PATH], {
+    const failOpenRun = spawnSync(process.execPath, [HOOK_SCRIPT_PATH], {
       input: "{broken-json",
       encoding: "utf8",
-      env: { ...process.env, SDLC_GUARDRAIL_FAIL_CLOSED: "1" },
+      env: { ...process.env, SDLC_GUARDRAIL_FAIL_CLOSED: "0" },
     });
-    assert.equal(failClosedRun.status, 0);
-    const parsedFailClosed = JSON.parse(failClosedRun.stdout.trim());
-    assert.equal(parsedFailClosed.decision, "deny");
-    assert.match(parsedFailClosed.reason, /Malformed JSON/);
+    assert.equal(failOpenRun.status, 0);
+    assert.deepEqual(JSON.parse(failOpenRun.stdout.trim()), { decision: "allow" });
   } finally {
     if (prev === undefined) delete process.env.SDLC_GUARDRAIL_FAIL_CLOSED;
     else process.env.SDLC_GUARDRAIL_FAIL_CLOSED = prev;

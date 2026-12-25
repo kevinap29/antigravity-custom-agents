@@ -113,7 +113,7 @@ antigravity-custom-agents/
 │   └── qa-auditor.md           # Core Subagent: Code quality, build, security & parity auditor
 ├── plugins/                    # 2 independent Antigravity plugins
 │   ├── antigravity-sdlc/       # Modular SDLC bundle (skills, rules, PreToolUse guardrails)
-│   │   ├── plugin.json         # Plugin metadata (v2.5.0)
+│   │   ├── plugin.json         # Plugin metadata (v2.5.1)
 │   │   ├── hooks.json          # PreToolUse guardrail hook config (auto-resolved on install)
 │   │   ├── hooks/
 │   │   │   ├── sdlc-guardrails.mjs # Guardrail entrypoint (+ SDLC_GUARDRAIL_FAIL_CLOSED=1)
@@ -167,7 +167,7 @@ antigravity-custom-agents/
 │   ├── AGENTS.md               # Project conventions & build/test template
 │   ├── GEMINI.md               # Slim Personal Developer Profile template (installed to ~/.gemini/)
 │   └── agy-fast.AGENTS.local.md# Managed SDLC guardrail bridge for optional agy-fast plugin
-├── bundle.manifest.json        # SSOT bundle manifest (v2.5.0 agents, stack packs, plugin files)
+├── bundle.manifest.json        # SSOT bundle manifest (v2.5.1 agents, stack packs, plugin files)
 ├── AGENTS.md                   # Repo engineering conventions & verification commands (<= 4 KB)
 ├── CHANGELOG.md                # Release history (Keep a Changelog)
 ├── CHEATSHEET.md / .id.md      # Real-world prompt examples (English & Bahasa Indonesia)
@@ -200,7 +200,7 @@ antigravity-custom-agents/
 
 ### Included Plugins (2 Modular Plugins)
 
-1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.5.0):**
+1. **`plugins/antigravity-sdlc/` (SDLC Bundle — v2.5.1):**
    - **Bundled Core Skills (`skills/` — 5 Skills):**
      - **`dotnet-webforms-patterns`**: Legacy .NET Framework 4.x / ASP.NET WebForms patterns & static verification (non-SDK `.csproj`, `.designer.cs` sync, EF6/LINQ/ADO.NET).
      - **`frontend-mobile-patterns`**: SvelteKit (Svelte 4 vs Svelte 5 runes) and .NET MAUI Hybrid Blazor (lifecycle, `BlazorWebView`, JS Interop, Windows target builds).
@@ -383,7 +383,7 @@ bash uninstall.sh
     ]
   }
   ```
-  Supported `"preset"` values: `"db-first-strict"` (default), `"code-first"`, and `"third-party-relaxed"` (explicit fields override preset defaults). `allowDirectDbCli` accepts `boolean` or an array of lowercase CLI names (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` accepts `"strict" | "relaxed" | "off"`. `customVerifyCommands` in `verify-gate.mjs` only allows bare allowlisted build/test executables (`dotnet`, `npm`, `node`, `python`/`python3`, `pytest`, `go`, `cargo`, `composer`, `mvn`, `gradle`, `php`, `tsc`, `eslint`, `vitest`, `ruff`, `mypy`) with inline-eval flags blocked, repository-contained `cwd`, and `sdlc-guardrails.mjs` validation (pass `--no-custom-commands` to disable `customVerifyCommands` entirely in remote/untrusted runners). Env overrides `SDLC_ALLOW_EF_MIGRATIONS=1`, `SDLC_ALLOW_DB_CLI=1`, and `SDLC_GUARDRAIL_FAIL_CLOSED=1` (deny malformed hook stdin payloads instead of fail-open) are also supported. Git/destructive-wipe safety rules are **never** overridable. *(Security Boundary: `PreToolUse` hooks are a deterministic LLM safety net, not a substitute for remote GitHub/GitLab branch protection rulesets.)*
+  Supported `"preset"` values: `"db-first-strict"` (default), `"code-first"`, and `"third-party-relaxed"` (explicit fields override preset defaults). `allowDirectDbCli` accepts `boolean` or an array of lowercase CLI names (`sqlcmd`, `sqlite3`, `psql`, `mysql`, `sqlpackage`, `invoke-sqlcmd`); `dropdownPolicy` accepts `"strict" | "relaxed" | "off"`. `customVerifyCommands` in `verify-gate.mjs` only allows bare allowlisted build/test executables (`dotnet`, `npm`, `node`, `python`/`python3`, `pytest`, `go`, `cargo`, `composer`, `mvn`, `gradle`, `php`, `tsc`, `eslint`, `vitest`, `ruff`, `mypy`) with inline-eval flags blocked, repository-contained `cwd`, and `sdlc-guardrails.mjs` validation (pass `--no-custom-commands` to disable `customVerifyCommands` entirely in remote/untrusted runners). Env overrides `SDLC_ALLOW_EF_MIGRATIONS=1`, `SDLC_ALLOW_DB_CLI=1`, and `SDLC_GUARDRAIL_FAIL_CLOSED=0` (opt out of the fail-closed default for malformed hook stdin payloads) are also supported. Git/destructive-wipe safety rules are **never** overridable. *(Security Boundary: `PreToolUse` hooks are a deterministic LLM safety net, not a substitute for remote GitHub/GitLab branch protection rulesets.)*
 - **Lite Install, Stack Packs & Cross-IDE Export (`scripts/cli.mjs`, `scripts/export-agents.mjs`):**
   - **Lite Mode (`-Lite` / `--lite`):** Installs Core stack-neutral agents (`team-lead`, `pr-fixer`, `code-explorer`, `devops-release`, `ui-prototyper`, `qa-auditor`, `fullstack-engineer`), `plugins/antigravity-sdlc/` (including all 5 Core `skills/*/SKILL.md` — `dotnet-webforms-patterns`, `frontend-mobile-patterns`, `portainer-harbor-deploy`, `dotnet-cqrs-patterns`, `db-sql-patterns`), and `templates/GEMINI.md` without RTK, Central Memory, or security scanners.
   - **Optional Stack Add-ons (`-Stacks` / `--stacks=all|none|dotnet,webforms,frontend-mobile,db` & `-AddStacks` / `--add-stacks=`):** Toggle specialist agents (`dotnet-backend`, `webforms-legacy`, `frontend-mobile`, `db-engineer`) per machine while keeping `fullstack-engineer` + Core `SKILL.md` guardrails available in-session.
